@@ -213,3 +213,56 @@ body.outputpage.editing { cursor: default; }
   .right { flex-direction: row; }
   .previewcard { flex: 1; }
 }
+
+/* ================= v2 : aperçus éditables, écran régie, réglages ================= */
+.pv-layer { position: absolute; inset: 0; }
+.pv-prep { pointer-events: none; }
+.pv-chip { position: absolute; left: 6px; bottom: 6px; font-size: 10px; background: #0009; border: 1px solid #ffffff33; border-radius: 6px; padding: 1px 6px; color: #dfe6fb; white-space: nowrap; max-width: 90%; overflow: hidden; text-overflow: ellipsis; z-index: 4; }
+.pv-item.share video, .live-item.share video, .mv-item.share video { object-fit: contain; background: #000; }
+.pv-edit { outline: 2px dashed var(--accent); outline-offset: -2px; cursor: move; touch-action: none; pointer-events: auto; z-index: 3; }
+.pv-edit.txt { outline-offset: 5px; }
+.pv-edit .h { position: absolute; width: 12px; height: 12px; background: var(--accent); border: 2px solid #0a0b10; border-radius: 3px; z-index: 5; }
+.pv-edit .h-nw { left: 0; top: 0; cursor: nwse-resize; }
+.pv-edit .h-n { left: 50%; top: 0; transform: translateX(-50%); cursor: ns-resize; }
+.pv-edit .h-ne { right: 0; top: 0; cursor: nesw-resize; }
+.pv-edit .h-e { right: 0; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.pv-edit .h-se { right: 0; bottom: 0; cursor: nwse-resize; }
+.pv-edit .h-s { left: 50%; bottom: 0; transform: translateX(-50%); cursor: ns-resize; }
+.pv-edit .h-sw { left: 0; bottom: 0; cursor: nesw-resize; }
+.pv-edit .h-w { left: 0; top: 50%; transform: translateY(-50%); cursor: ew-resize; }
+.pv-audioprep { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: #1a1608; border: 1px dashed var(--amber); border-radius: 8px; padding: 6px 10px; font-size: 11px; color: #ffe2ae; white-space: nowrap; max-width: 92%; overflow: hidden; text-overflow: ellipsis; }
+.live-item.audiolayer { opacity: 0; pointer-events: none; }
+.pv-tip { font-size: 11px; color: var(--muted); line-height: 1.4; padding: 0 2px; }
+.pv-tip kbd { font-size: 10px; }
+
+.screens.single { grid-template-columns: 1fr; }
+.screens.none { display: none; }
+
+.cfgcard { width: min(640px, 94vw); }
+.cfg-sec { border-top: 1px solid var(--line); padding-top: 10px; display: flex; flex-direction: column; gap: 8px; }
+.cfg-sec h3 { margin: 0; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: #c9cfe2; }
+.cfg-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; align-items: end; }
+.cfg-note { margin: 0; font-size: 12px; color: var(--muted); line-height: 1.4; }
+
+/* ---- Écran régie (multiview) ---- */
+body.mvpage { background: #000; height: 100vh; width: 100vw; overflow: hidden; }
+.mv { position: fixed; inset: 0; display: flex; gap: 8px; padding: 8px; }
+.mv.layout-cols { flex-direction: row; }
+.mv.layout-rows { flex-direction: column; }
+.mv.layout-grid { flex-wrap: wrap; }
+.mv.layout-grid .mvcell { flex: 1 1 45%; }
+.mvcell { position: relative; flex: 1 1 0; min-width: 0; min-height: 0; display: flex; flex-direction: column; }
+.mvhead { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 2px 4px 4px; font-size: 12px; letter-spacing: .08em; color: #aab3cc; }
+.mvname { font-weight: 800; }
+.mvstatus { font-size: 10px; padding: 1px 8px; border-radius: 999px; background: #1b1f2c; color: var(--muted); font-weight: 700; letter-spacing: .05em; white-space: nowrap; }
+.mvstatus.live { background: #3a0d18; color: var(--red); }
+.mvstatus.prep { background: #3a2a0d; color: var(--amber); }
+.mvstage { position: relative; flex: 1 1 auto; min-height: 0; background: #000; border: 1px solid #1e2333; border-radius: 8px; overflow: hidden; }
+.mvcanvas { position: absolute; inset: 0; overflow: hidden; --sw: 100%; --sh: 100%; }
+.mv-layer { position: absolute; inset: 0; }
+.mv-item { position: absolute; overflow: hidden; }
+.mv-item video, .mv-item img { width: 100%; height: 100%; object-fit: fill; display: block; pointer-events: none; }
+.mv-item.txt { overflow: visible; }
+.mv-item.mv-edit { outline: 2px dashed var(--amber); outline-offset: -2px; opacity: .92; }
+.mvchip { position: absolute; left: 6px; bottom: 6px; font-size: 11px; background: #000a; border: 1px solid #ffffff33; border-radius: 6px; padding: 1px 7px; color: #dfe6fb; max-width: 90%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.mvhint { position: fixed; inset: 0; display: flex; align-items: center; justify-content: center; color: #5a6178; font-size: 15px; text-align: center; padding: 30px; }
