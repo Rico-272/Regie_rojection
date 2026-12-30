@@ -1,0 +1,103 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Régie Projection</title>
+<meta name="theme-color" content="#0a0b10">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" type="image/png" sizes="32x32" href="favicon-32.png">
+<link rel="icon" type="image/png" sizes="192x192" href="icon-192.png">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="mainpage">
+
+<header id="topbar">
+  <div class="brand"><span class="logo">▶</span> RÉGIE <small>projection</small></div>
+  <div class="outbtns">
+    <button class="outbtn" id="open-s1" title="Ouvrir / retrouver la fenêtre de sortie 1"><span class="dot" id="dot-s1"></span> Sortie 1</button>
+    <button class="outbtn" id="open-s2" title="Ouvrir / retrouver la fenêtre de sortie 2"><span class="dot" id="dot-s2"></span> Sortie 2</button>
+  </div>
+  <div class="topright">
+    <button class="btn ghost" id="btnMixer">🎚 Mélangeur audio</button>
+    <button class="btn ghost" id="btnInstall" hidden>📲 Installer l'app</button>
+  </div>
+</header>
+
+<main>
+  <section class="left">
+    <div class="panel">
+      <div class="panelhead">
+        <h2>Banque de médias</h2>
+        <div class="addrow">
+          <label class="btn primary">＋ Vidéo<input type="file" id="fileVideo" accept="video/*" multiple hidden></label>
+          <label class="btn">＋ Image / GIF<input type="file" id="fileImage" accept="image/*" multiple hidden></label>
+          <button class="btn" id="btnText">＋ Texte</button>
+        </div>
+      </div>
+      <div id="bankList" class="banklist"></div>
+    </div>
+
+    <div class="screens">
+      <div class="panel screenpanel" id="panel-s1"></div>
+      <div class="panel screenpanel" id="panel-s2"></div>
+    </div>
+  </section>
+
+  <aside class="right">
+    <div class="previewcard">
+      <div class="pv-head"><span>Sortie 1 · diffusé</span><span class="pv-state" id="pv-state-s1">HORS LIGNE</span></div>
+      <div class="pv-frame"><div class="pv-stage" id="prev-s1"><span class="pv-void">Écran noir</span></div></div>
+    </div>
+    <div class="previewcard">
+      <div class="pv-head"><span>Sortie 2 · diffusé</span><span class="pv-state" id="pv-state-s2">HORS LIGNE</span></div>
+      <div class="pv-frame"><div class="pv-stage" id="prev-s2"><span class="pv-void">Écran noir</span></div></div>
+    </div>
+  </aside>
+</main>
+
+<footer id="pendingbar" class="pendingbar hidden"></footer>
+
+<!-- Mélangeur audio -->
+<div id="mixer" class="mixer hidden">
+  <div class="mixer-head">
+    <h2>🎚 Mélangeur audio</h2>
+    <span class="mixer-note">Entrées = volume de chaque vidéo sur son écran · Sorties = écran 1 / écran 2 · Master = général. Les vumètres s'affichent quand la fenêtre de sortie est ouverte.</span>
+    <button class="btn ghost" id="closeMixer">✕</button>
+  </div>
+  <div class="mixer-body">
+    <div class="mixgroup"><h3>Entrées · Écran 1</h3><div class="strips" id="mix-in-s1"></div></div>
+    <div class="mixgroup"><h3>Entrées · Écran 2</h3><div class="strips" id="mix-in-s2"></div></div>
+    <div class="mixgroup"><h3>Sorties audio</h3><div class="strips" id="mix-out"></div></div>
+    <div class="mixgroup master"><h3>Master</h3><div class="strips" id="mix-master"></div></div>
+  </div>
+</div>
+
+<!-- Dialogue texte -->
+<div id="textDlg" class="modal hidden">
+  <div class="modal-card">
+    <h2>Nouveau texte</h2>
+    <textarea id="txText" rows="3" placeholder="Ton texte…"></textarea>
+    <div class="txgrid">
+      <label>Police<select id="txFont"></select></label>
+      <label>Taille <output id="txSizeOut">8 %</output><input type="range" id="txSize" min="2" max="30" value="8"></label>
+      <label>Couleur<input type="color" id="txColor" value="#ffffff"></label>
+      <label class="chk"><input type="checkbox" id="txBold"> Gras</label>
+      <label class="chk"><input type="checkbox" id="txItalic"> Italique</label>
+      <label>Alignement<select id="txAlign"><option value="center">Centré</option><option value="left">Gauche</option><option value="right">Droite</option></select></label>
+      <label class="chk"><input type="checkbox" id="txBgOn"> Fond</label>
+      <label>Couleur du fond<input type="color" id="txBg" value="#000000"></label>
+    </div>
+    <div class="txpreview"><div class="txpreview-stage" id="txPreview"></div></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="txCancel">Annuler</button>
+      <button class="btn primary" id="txAdd">Ajouter à la banque</button>
+    </div>
+  </div>
+</div>
+
+<script src="common.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

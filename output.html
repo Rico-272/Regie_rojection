@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Sortie</title>
+<link rel="icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+</head>
+<body class="outputpage">
+<div id="stage">
+  <div id="live"></div>
+  <div id="edit" class="hidden">
+    <div class="prepbar">
+      <span class="prepbadge" id="prepBadge">PRÉPA</span>
+      <span class="prepinfo">Glisse pour déplacer · coins pour recadrer · molette pour zoomer · flèches pour ajuster</span>
+      <button class="prepbtn go" id="prepGo">⏎ Diffuser</button>
+      <button class="prepbtn no" id="prepNo">Échap Annuler</button>
+    </div>
+  </div>
+  <div id="hint"></div>
+  <button id="soundbtn" class="hidden">🔊 Cliquer pour activer le son</button>
+</div>
+<script src="common.js"></script>
+<script src="output.js"></script>
+</body>
+</html>
