@@ -56,5 +56,15 @@
 
   function clamp(v, a, b) { return Math.max(a, Math.min(b, v)); }
 
-  window.Common = { CH, uid, esc, FONTS, applyText, applyGeometry, clamp };
+  /* Rapport largeur/hauteur depuis '16:9' (ou nombre) */
+  function arOf(a) {
+    if (!a) return 16 / 9;
+    if (typeof a === 'number') return a > 0 ? a : 16 / 9;
+    const m = String(a).split(':');
+    const w = parseFloat(m[0]), h = parseFloat(m[1]);
+    if (!w || !h) return 16 / 9;
+    return w / h;
+  }
+
+  window.Common = { CH, uid, esc, FONTS, applyText, applyGeometry, clamp, arOf };
 })();

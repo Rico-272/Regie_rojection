@@ -4,7 +4,7 @@
    - écrans activables/désactivables, écran régie (multiview), audio, partage d'écran */
 (function () {
   'use strict';
-  const { CH, uid, esc, FONTS, applyText, applyGeometry, clamp } = window.Common;
+  const { CH, uid, esc, FONTS, applyText, applyGeometry, clamp, arOf } = window.Common;
   const $ = (id) => document.getElementById(id);
   const IDS = ['s1', 's2'];
   const STORE_KEY = 'regie-projection-v1';
@@ -15,10 +15,10 @@
   const state = {
     mainId: uid(),
     master: 1,
-    view: { show1: true, show2: true, pending: true, labels: true, layout: 'cols' },
+    view: { show1: true, show2: true, pending: true, labels: true, input: '' },
     screens: {
-      s1: { id: 's1', title: 'Écran 1', enabled: true, bg: '#000000', outVol: 1, muted: false, live: { items: [] }, pending: null },
-      s2: { id: 's2', title: 'Écran 2', enabled: true, bg: '#000000', outVol: 1, muted: false, live: { items: [] }, pending: null }
+      s1: { id: 's1', title: 'Écran 1', enabled: true, aspect: '16:9', bg: '#000000', outVol: 1, muted: false, live: { items: [] }, pending: null },
+      s2: { id: 's2', title: 'Écran 2', enabled: true, aspect: '16:9', bg: '#000000', outVol: 1, muted: false, live: { items: [] }, pending: null }
     }
   };
   const sources = new Map();   /* id -> {id, kind, name, text, style, sig, blobId, size, w, h, url, stream?, rtc?} */
@@ -36,7 +36,8 @@
   const isEnabled = (id) => state.screens[id].enabled !== false;
   const enabledIds = () => IDS.filter(isEnabled);
   const hasPlay = (src) => src && (src.kind === 'video' || src.kind === 'audio');
-  const isVisual = (src) => src && (src.kind === 'video' || src.kind === 'image' || src.kind === 'gif' || src.kind === 'share' || src.kind === 'text');
+  const isLiveSrc = (src) => src && (src.kind === 'share' || src.kind === 'camera');
+  const isVisual = (src) => src && (src.kind === 'video' || src.kind === 'image' || src.kind === 'gif' || src.kind === 'share' || src.kind === 'camera' || src.kind === 'text');
 
   /* ============================================================
      INDEXEDDB (les fichiers restent dans le navigateur, sur ce PC)
@@ -68,7 +69,7 @@
           bank: [...sources.values()].filter((s) => s.blobId).map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style, sig: s.sig, blobId: s.blobId, size: s.size, w: s.w, h: s.h })),
           screens: {}
         };
-        IDS.forEach((id) => { const s = state.screens[id]; data.screens[id] = { bg: s.bg, outVol: s.outVol, muted: s.muted, enabled: s.enabled !== false }; });
+        IDS.forEach((id) => { const s = state.screens[id]; data.screens[id] = { bg: s.bg, outVol: s.outVol, muted: s.muted, enabled: s.enabled !== false, aspect: s.aspect || '16:9' }; });
         localStorage.setItem(STORE_KEY, JSON.stringify(data));
       } catch (e) { /* stockage indisponible */ }
     }, 250);
@@ -80,10 +81,10 @@
     if (!data) return;
     if (data.mainId) state.mainId = data.mainId;
     if (typeof data.master === 'number') state.master = data.master;
-    if (data.view) state.view = Object.assign({ show1: true, show2: true, pending: true, labels: true, layout: 'cols' }, data.view);
+    if (data.view) state.view = Object.assign({ show1: true, show2: true, pending: true, labels: true, input: '' }, data.view);
     IDS.forEach((id) => {
       const s = data.screens && data.screens[id];
-      if (s) { state.screens[id].bg = s.bg || '#000000'; state.screens[id].outVol = typeof s.outVol === 'number' ? s.outVol : 1; state.screens[id].muted = !!s.muted; state.screens[id].enabled = s.enabled !== false; }
+      if (s) { state.screens[id].bg = s.bg || '#000000'; state.screens[id].outVol = typeof s.outVol === 'number' ? s.outVol : 1; state.screens[id].muted = !!s.muted; state.screens[id].enabled = s.enabled !== false; state.screens[id].aspect = s.aspect || '16:9'; }
     });
     const bank = Array.isArray(data.bank) ? data.bank : [];
     for (const s of bank) {
@@ -101,7 +102,7 @@
   const bc = ('BroadcastChannel' in window) ? new BroadcastChannel(CH) : null;
 
   function sourcesMeta() {
-    return [...sources.values()].map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style }));
+    return [...sources.values()].map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style, w: s.w, h: s.h }));
   }
   function payload() {
     return { t: 'state', from: state.mainId, to: 'outputs', screens: JSON.parse(JSON.stringify(state.screens)), sources: sourcesMeta(), master: state.master, view: state.view };
@@ -121,6 +122,7 @@
       else if (m.t === 'share-hello') { online[m.from] = Date.now(); rtcConnect(m.from, m.share); }
       else if (m.t === 'rtc-answer') rtcSignal(m.from, m.share, 'answer', m.sdp);
       else if (m.t === 'rtc-ice') rtcSignal(m.from, m.share, 'ice', m.cand);
+      else if (m.t === 'viewset' && m.to === state.mainId) { if (m.key === 'input') { state.view.input = m.value || ''; saveLocal(); broadcastNow(); } }
     };
   }
 
@@ -148,18 +150,20 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 3400);
   }
-  function icon(kind) { return kind === 'video' ? '🎬' : kind === 'gif' ? '🌀' : kind === 'text' ? '🅣' : kind === 'audio' ? '🎵' : kind === 'share' ? '🖥' : '🖼'; }
-  function kindLabel(kind) { return kind === 'video' ? 'Vidéo' : kind === 'gif' ? 'GIF' : kind === 'text' ? 'Texte' : kind === 'audio' ? 'Musique' : kind === 'share' ? 'Partage d\'écran' : 'Image'; }
+  function icon(kind) { return kind === 'video' ? '🎬' : kind === 'gif' ? '🌀' : kind === 'text' ? '🅣' : kind === 'audio' ? '🎵' : kind === 'share' ? '🖥' : kind === 'camera' ? '📷' : '🖼'; }
+  function kindLabel(kind) { return kind === 'video' ? 'Vidéo' : kind === 'gif' ? 'GIF' : kind === 'text' ? 'Texte' : kind === 'audio' ? 'Musique' : kind === 'share' ? 'Partage d\'écran' : kind === 'camera' ? 'Caméra' : 'Image'; }
   function fmtSize(n) { if (!n) return ''; if (n > 1048576) return (n / 1048576).toFixed(1) + ' Mo'; if (n > 1024) return Math.round(n / 1024) + ' Ko'; return n + ' o'; }
 
-  function defaultGeom(src) {
+  function defaultGeom(src, screenId) {
+    const sa = screenId ? arOf(state.screens[screenId].aspect) : 16 / 9;
     if (src.kind === 'text') return { x: 0.15, y: 0.36, w: 0.7, h: 0.28 };
     if (src.kind === 'audio') return { x: 0.1, y: 0.45, w: 0.8, h: 0.1 };
-    if (src.kind === 'share') return { x: 0, y: 0, w: 1, h: 1 };
     const ar = (src.w && src.h) ? src.w / src.h : 16 / 9;
-    const STAGE = 16 / 9;
-    let w = 0.7, h = w * STAGE / ar;
-    if (h > 0.8) { h = 0.8; w = h * ar / STAGE; }
+    const full = (src.kind === 'share' || src.kind === 'camera');
+    let w = full ? 1 : 0.7;
+    let h = w * sa / ar;
+    const maxH = full ? 1 : 0.8;
+    if (h > maxH) { h = maxH; w = h * ar / sa; }
     return { x: (1 - w) / 2, y: (1 - h) / 2, w, h };
   }
 
@@ -203,9 +207,14 @@
     }
   }
 
-  /* --- Partage d'une fenêtre ou de l'écran complet --- */
+  /* --- Partage d'une fenêtre / de l'écran complet + caméra --- */
+  function trackDims(track) {
+    try { const s = track.getSettings ? track.getSettings() : {}; if (s.width && s.height) return { w: s.width, h: s.height }; } catch (e) {}
+    return { w: 16, h: 9 };
+  }
+
   async function addShare() {
-    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { toast('Le partage d\'écran n\'est pas disponible ici (il faut HTTPS et un navigateur récent)'); return; }
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getDisplayMedia) { toast("Le partage d'écran n'est pas disponible ici (il faut HTTPS et un navigateur récent)"); return; }
     let stream = null;
     try { stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }); }
     catch (e) { return; }
@@ -213,14 +222,32 @@
     if (!track) { stream.getTracks().forEach((t) => t.stop()); return; }
     const id = uid();
     const nm = (track.label || '').trim();
-    const src = { id, kind: 'share', name: nm ? ('Partage · ' + nm) : 'Partage d\'écran', sig: 'share|' + id, stream, w: 16, h: 9, live: true };
+    const d = trackDims(track);
+    const src = { id, kind: 'share', name: nm ? ('Partage · ' + nm) : "Partage d'écran", sig: 'share|' + id, stream, w: d.w, h: d.h, live: true };
     sources.set(id, src);
-    track.onended = () => stopShare(id);
+    track.onended = () => stopLiveSource(id);
     saveLocal(); broadcastNow(); render();
     toast('Partage ajouté à la banque (pas encore diffusé) → envoie-le sur un écran, puis Entrée');
   }
 
-  function stopShare(id) {
+  async function addCamera() {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { toast('Aucune caméra disponible dans ce navigateur'); return; }
+    let stream = null;
+    try { stream = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 1280 }, height: { ideal: 720 } }, audio: false }); }
+    catch (e) { toast('Caméra refusée ou introuvable'); return; }
+    const track = stream.getVideoTracks()[0];
+    if (!track) { stream.getTracks().forEach((t) => t.stop()); return; }
+    const id = uid();
+    const nm = (track.label || '').trim();
+    const d = trackDims(track);
+    const src = { id, kind: 'camera', name: nm ? ('Caméra · ' + nm) : 'Caméra', sig: 'cam|' + id, stream, w: d.w, h: d.h, live: true };
+    sources.set(id, src);
+    track.onended = () => stopLiveSource(id);
+    saveLocal(); broadcastNow(); render();
+    toast('Caméra ajoutée à la banque (pas encore diffusée) → envoie-la sur un écran, puis Entrée');
+  }
+
+  function stopLiveSource(id) {
     const src = sources.get(id);
     if (!src) return;
     try { if (src.stream) src.stream.getTracks().forEach((t) => t.stop()); } catch (e) {}
@@ -232,13 +259,13 @@
       if (scr.pending && scr.pending.srcId === id) scr.pending = null;
     });
     saveLocal(); broadcastNow(); render();
-    toast('Partage arrêté');
+    toast(src.kind === 'camera' ? 'Caméra arrêtée' : 'Partage arrêté');
   }
 
   function dropSource(id) {
     const s = sources.get(id);
     if (!s) return;
-    if (s.kind === 'share') { stopShare(id); return; }
+    if (isLiveSrc(s)) { stopLiveSource(id); return; }
     sources.delete(id);
     IDS.forEach((sid) => {
       const scr = state.screens[sid];
@@ -254,7 +281,7 @@
   function rtcConnect(outId, shareId) {
     if (outId !== 's1' && outId !== 's2') return;
     const src = sources.get(shareId);
-    if (!src || src.kind !== 'share' || !src.stream) return;
+    if (!src || !isLiveSrc(src) || !src.stream) return;
     if (!src.rtc) src.rtc = { pcs: {} };
     if (src.rtc.pcs[outId]) return;
     let pc;
@@ -289,7 +316,7 @@
     box.innerHTML = list.map((s) => {
       const th = (s.kind === 'image' || s.kind === 'gif') && s.url ? '<img src="' + esc(s.url) + '" alt="">' : icon(s.kind);
       const btns = act.map((id) => '<button class="go ' + id + '" data-act="to-' + id + '" title="Charger sur l\'écran ' + (id === 's1' ? '1' : '2') + ' (préparation, pas encore diffusé)">→ Écran ' + (id === 's1' ? '1' : '2') + '</button>').join('');
-      const extra = s.kind === 'share' ? '<button class="x stop" data-act="stopshare" title="Arrêter le partage">⏹</button>' : '<button class="x" data-act="del" title="Supprimer de la banque">✕</button>';
+      const extra = isLiveSrc(s) ? '<button class="x stop" data-act="stopshare" title="Arrêter">⏹</button>' : '<button class="x" data-act="del" title="Supprimer de la banque">✕</button>';
       return '<div class="bitem" draggable="true" data-src="' + s.id + '">' +
         '<div class="bth ' + s.kind + '">' + th + '</div>' +
         '<div class="bmeta"><div class="bn" title="' + esc(s.name) + '">' + esc(s.name) + '</div><div class="bs">' + kindLabel(s.kind) + (s.size ? ' · ' + fmtSize(s.size) : '') + '</div></div>' +
@@ -306,7 +333,7 @@
       const act = btn.dataset.act;
       if (act === 'to-s1') loadToScreen('s1', srcId, true);
       else if (act === 'to-s2') loadToScreen('s2', srcId, true);
-      else if (act === 'stopshare') stopShare(srcId);
+      else if (act === 'stopshare') stopLiveSource(srcId);
       else if (act === 'del') { if (confirm('Supprimer ce média de la banque ?')) dropSource(srcId); }
     });
     box.addEventListener('dragstart', (e) => {
@@ -324,7 +351,7 @@
     const src = sources.get(srcId);
     if (!src) return;
     if (fromUserGesture) ensureOutput(id);
-    const g = defaultGeom(src);
+    const g = defaultGeom(src, id);
     state.screens[id].pending = { uid: uid(), srcId, x: g.x, y: g.y, w: g.w, h: g.h, on: true, paused: false, vol: 1, muted: false };
     selected = null;
     saveLocal(); broadcast(); render();
@@ -435,7 +462,7 @@
       const btn = e.target.closest('[data-act]');
       if (!btn) {
         const row = e.target.closest('.irow');
-        if (row) { selected = selected === row.dataset.uid ? null : row.dataset.uid; renderScreens(); }
+        if (row) { selected = selected === row.dataset.uid ? null : row.dataset.uid; render(); }
         return;
       }
       const act = btn.dataset.act;
@@ -481,7 +508,7 @@
       const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src.url;
       el.appendChild(v); return { el, video: v, srcId: src.id };
     }
-    if (src.kind === 'share') {
+    if (src.kind === 'share' || src.kind === 'camera') {
       const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true;
       el.classList.add('share');
       if (src.stream) v.srcObject = src.stream;
@@ -501,7 +528,7 @@
     if (src.kind === 'text') { el.classList.add('txt'); applyText(el, src); }
     else if (src.kind === 'audio') { el.classList.add('pv-audioprep'); el.textContent = '🎵 ' + src.name + ' — en préparation (silencieux)'; }
     else if (src.kind === 'video') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src.url; el.appendChild(v); inner = v; }
-    else if (src.kind === 'share') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; if (src.stream) v.srcObject = src.stream; el.appendChild(v); inner = v; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
+    else if (src.kind === 'share' || src.kind === 'camera') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; if (src.stream) v.srcObject = src.stream; el.appendChild(v); inner = v; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
     else { const im = document.createElement('img'); im.src = src.url; im.alt = ''; im.draggable = false; el.appendChild(im); }
     if (src.kind !== 'audio') {
       const hs = src.kind === 'text' ? ['e', 'w'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
@@ -518,6 +545,8 @@
     const nodes = pvNodes[id];
     if (!isEnabled(id)) { card.classList.add('hidden'); return; }
     card.classList.remove('hidden');
+    const fr = card.querySelector('.pv-frame');
+    if (fr) fr.style.aspectRatio = String(arOf(scr.aspect));
     stage.style.background = scr.bg;
     const host = pvLive[id];
 
@@ -527,7 +556,7 @@
     items.forEach((it) => {
       const src = sources.get(it.srcId);
       if (src.kind === 'audio') return;
-      if (src.kind !== 'text' && src.kind !== 'share' && !src.url) return;
+      if (src.kind !== 'text' && !isLiveSrc(src) && !src.url) return;
       keep.add(it.uid);
       let n = nodes.get(it.uid);
       if (n && n.srcId !== it.srcId) { n.el.remove(); nodes.delete(it.uid); n = null; }
@@ -536,8 +565,10 @@
       if (n.el !== want) host.insertBefore(n.el, want);
       prevEl = n.el;
       applyGeometry(n.el, it, src);
+      n.el.style.opacity = it.op == null ? 1 : it.op;
       if (src.kind === 'text') applyText(n.el, src);
       if (n.video && !n.share) {
+        n.video.loop = !!it.loop;
         if (it.paused) { try { n.video.pause(); } catch (e) {} }
         else { const pr = n.video.play(); if (pr && pr.catch) pr.catch(() => {}); }
       }
@@ -551,54 +582,93 @@
     });
     [...nodes.keys()].forEach((k) => { if (!keep.has(k)) { nodes.get(k).el.remove(); nodes.delete(k); } });
 
-    /* préparation */
-    const p = scr.pending;
+    /* préparation ou objet masqué sélectionné (fantôme éditable) */
+    const tgt = editTarget(id);
     const prepHost = pvPrep[id];
     let en = pvEdit[id];
-    if (!p) { if (en) { en.remove(); pvEdit[id] = null; } }
+    if (!tgt) { if (en) { en.remove(); pvEdit[id] = null; } }
     else {
+      const p = tgt.item;
       const src = sources.get(p.srcId);
-      if (src) {
-        const ready = src.kind === 'text' || src.kind === 'share' || src.kind === 'audio' || !!src.url;
-        if (ready) {
-          if (en && en._uid !== p.uid) { en.remove(); en = null; pvEdit[id] = null; }
-          if (!en) {
-            en = pvEditBuild(p, src);
-            en.addEventListener('pointerdown', (e) => startPvDrag(id, e));
-            en.addEventListener('wheel', (e) => pvWheel(id, e), { passive: false });
-            prepHost.appendChild(en);
-            pvEdit[id] = en;
-          }
-          if (src.kind !== 'audio') { applyGeometry(en, p, src); /* le texte de prépa garde ses poignées : applyText n'est fait qu'à la création */ }
-          if (en._video && src.kind === 'video') {
-            if (p.paused) { try { en._video.pause(); } catch (e) {} }
-            else { const pr = en._video.play(); if (pr && pr.catch) pr.catch(() => {}); }
-          }
+      const ready = src && (src.kind === 'text' || isLiveSrc(src) || src.kind === 'audio' || !!src.url);
+      if (ready) {
+        if (en && (en._uid !== p.uid || en._mode !== tgt.mode)) { en.remove(); en = null; pvEdit[id] = null; }
+        if (!en) {
+          en = pvEditBuild(p, src);
+          if (tgt.mode === 'ghost') en.classList.add('pv-ghost');
+          en._mode = tgt.mode;
+          en.addEventListener('pointerdown', (e) => startPvDrag(id, e));
+          en.addEventListener('wheel', (e) => pvWheel(id, e), { passive: false });
+          prepHost.appendChild(en);
+          pvEdit[id] = en;
+        }
+        if (src.kind !== 'audio') {
+          applyGeometry(en, p, src);
+          if (tgt.mode !== 'ghost') en.style.opacity = p.op == null ? 1 : p.op;
+        }
+        if (src.kind === 'text') {
+          const hs = [...en.querySelectorAll('.h')];
+          applyText(en, src);
+          hs.forEach((h) => en.appendChild(h));
+        }
+        if (en._video && src.kind === 'video') {
+          en._video.loop = !!p.loop;
+          if (p.paused) { try { en._video.pause(); } catch (e) {} }
+          else { const pr = en._video.play(); if (pr && pr.catch) pr.catch(() => {}); }
         }
       }
     }
-    /* libellé "écran noir / prépa" */
     let vd = stage.querySelector('.pv-void');
     const hasVis = items.some((it) => { const s = sources.get(it.srcId); return s && isVisual(s); });
-    if (hasVis) { if (vd) vd.remove(); }
-    else if (!vd) { vd = document.createElement('span'); vd.className = 'pv-void'; vd.textContent = p ? 'PRÉPA (pas encore diffusé)' : 'Écran noir'; stage.appendChild(vd); }
-    else vd.textContent = p ? 'PRÉPA (pas encore diffusé)' : 'Écran noir';
+    if (hasVis || (tgt && en)) { if (vd) vd.remove(); }
+    else if (!vd) { vd = document.createElement('span'); vd.className = 'pv-void'; vd.textContent = tgt ? 'PRÉPA (pas encore diffusé)' : 'Écran noir'; stage.appendChild(vd); }
+    else vd.textContent = tgt ? 'PRÉPA (pas encore diffusé)' : 'Écran noir';
   }
 
-  /* --- Recadrage dans l'aperçu --- */
-  function applyDragGeom(p, s, dx, dy, handle) {
+  /* --- Recadrage dans l'aperçu (préparation ou objet masqué sélectionné) --- */
+  function editTarget(id) {
+    const scr = state.screens[id];
+    if (scr.pending) return { item: scr.pending, mode: 'pending' };
+    if (selected) {
+      const it = scr.live.items.find((i) => i.uid === selected && !i.on);
+      if (it) return { item: it, mode: 'ghost' };
+    }
+    return null;
+  }
+
+  function applyDragGeom(p, s, dx, dy, handle, stageAR) {
     if (!handle) { p.x = clamp(s.x + dx, -s.w + 0.08, 0.92); p.y = clamp(s.y + dy, -s.h + 0.08, 0.92); return; }
     const left = handle.indexOf('w') >= 0, right = handle.indexOf('e') >= 0, top = handle.indexOf('n') >= 0, bottom = handle.indexOf('s') >= 0;
-    const isText = (sources.get(p.srcId) || {}).kind === 'text';
-    if (right) p.w = clamp(s.w + dx, 0.03, 4);
-    if (left) { const nw = s.w - dx; if (nw >= 0.03) { p.w = Math.min(nw, 4); p.x = s.x + (s.w - p.w); } }
-    if (!isText && bottom) p.h = clamp(s.h + dy, 0.03, 4);
-    if (!isText && top) { const nh = s.h - dy; if (nh >= 0.03) { p.h = Math.min(nh, 4); p.y = s.y + (s.h - p.h); } }
+    const src = sources.get(p.srcId) || {};
+    if (src.kind === 'text') {
+      if (right) p.w = clamp(s.w + dx, 0.03, 4);
+      if (left) { const nw = s.w - dx; if (nw >= 0.03) { p.w = Math.min(nw, 4); p.x = s.x + (s.w - p.w); } }
+      return;
+    }
+    /* média : proportions d'origine verrouillées (aucune déformation) */
+    const ar = (src.w && src.h) ? src.w / src.h : 16 / 9;
+    const sa = stageAR || 16 / 9;
+    let nw = s.w, nh = s.h;
+    if (right) nw = s.w + dx;
+    if (left) nw = s.w - dx;
+    if (top) nh = s.h - dy;
+    if (bottom) nh = s.h + dy;
+    let w;
+    if (handle === 'e' || handle === 'w') w = nw;
+    else if (handle === 'n' || handle === 's') w = nh * ar / sa;
+    else { const c1 = nw, c2 = nh * ar / sa; w = Math.abs(c1 - s.w) >= Math.abs(c2 - s.w) ? c1 : c2; }
+    w = clamp(w, 0.03, 4);
+    const h = w * sa / ar;
+    let x = s.x, y = s.y;
+    if (left) x = s.x + (s.w - w); else if (!right) x = s.x + (s.w - w) / 2;
+    if (top) y = s.y + (s.h - h); else if (!bottom) y = s.y + (s.h - h) / 2;
+    p.w = w; p.h = h; p.x = x; p.y = y;
   }
 
   function startPvDrag(id, e) {
-    const p = state.screens[id].pending;
-    if (!p) return;
+    const tgt = editTarget(id);
+    if (!tgt) return;
+    const p = tgt.item;
     const src = sources.get(p.srcId);
     if (!src || src.kind === 'audio') return;
     if (e.button !== undefined && e.pointerType === 'mouse' && e.button !== 0) return;
@@ -612,30 +682,33 @@
     try { el.setPointerCapture(e.pointerId); } catch (err) {}
     const move = (ev) => {
       const dx = (ev.clientX - s.px) / r.width, dy = (ev.clientY - s.py) / r.height;
-      applyDragGeom(p, s, dx, dy, handle);
+      applyDragGeom(p, s, dx, dy, handle, r.width / r.height);
       applyGeometry(el, p, src);
       broadcast();
     };
     const up = (ev) => {
       el.removeEventListener('pointermove', move); el.removeEventListener('pointerup', up); el.removeEventListener('pointercancel', up);
       try { el.releasePointerCapture(ev.pointerId); } catch (err) {}
-      broadcastNow();
+      broadcastNow(); renderProps();
     };
     el.addEventListener('pointermove', move); el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
   }
 
   function pvWheel(id, e) {
-    const p = state.screens[id].pending;
-    if (!p) return;
+    const tgt = editTarget(id);
+    if (!tgt) return;
+    const p = tgt.item;
     const src = sources.get(p.srcId);
     if (!src || src.kind === 'audio') return;
     e.preventDefault();
     const f = e.deltaY < 0 ? 1.06 : 1 / 1.06;
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     const w = clamp(p.w * f, 0.03, 4);
-    p.h = p.h * (w / p.w); p.w = w; p.x = cx - w / 2; p.y = cy - p.h / 2;
+    if (src.kind === 'text') { p.h = p.h * (w / p.w); p.w = w; }
+    else { const r = $('prev-' + id).getBoundingClientRect(); const ar = (src.w && src.h) ? src.w / src.h : 16 / 9; p.w = w; p.h = w * (r.width / r.height) / ar; }
+    p.x = cx - p.w / 2; p.y = cy - p.h / 2;
     const el = pvEdit[id]; if (el) applyGeometry(el, p, src);
-    broadcast();
+    broadcast(); renderProps();
   }
 
   /* ============================================================
@@ -877,14 +950,33 @@
   /* ============================================================
      RÉGLAGES (écrans actifs + écran régie)
      ============================================================ */
+  const FORMATS = [['16:9', '16:9 · standard'], ['16:10', '16:10'], ['4:3', '4:3'], ['5:4', '5:4'], ['1:1', '1:1 · carré'], ['21:9', '21:9 · ultra-large'], ['9:16', '9:16 · vertical'], ['2:1', '2:1'], ['5:3', '5:3']];
+
+  function buildFormatSelects() {
+    const opts = FORMATS.map((f) => '<option value="' + f[0] + '">' + f[1] + '</option>').join('');
+    $('fs1').innerHTML = opts; $('fs2').innerHTML = opts;
+  }
+
+  function buildInputOptions() {
+    const sel = $('cfgInput');
+    const cur = state.view.input || '';
+    let h = '<option value="">Aucune</option><option value="prep:s1">Préparation · Écran 1</option><option value="prep:s2">Préparation · Écran 2</option>';
+    sources.forEach((s) => { if (!isLiveSrc(s)) h += '<option value="' + s.id + '">' + esc(s.name) + '</option>'; });
+    sel.innerHTML = h;
+    sel.value = cur;
+    if (sel.value !== cur) sel.value = '';
+  }
+
   function syncCfgUI() {
     $('cfgS1').checked = isEnabled('s1');
     $('cfgS2').checked = isEnabled('s2');
+    $('fs1').value = FORMATS.some((f) => f[0] === state.screens.s1.aspect) ? state.screens.s1.aspect : '16:9';
+    $('fs2').value = FORMATS.some((f) => f[0] === state.screens.s2.aspect) ? state.screens.s2.aspect : '16:9';
     $('cfgShow1').checked = state.view.show1 !== false;
     $('cfgShow2').checked = state.view.show2 !== false;
     $('cfgPending').checked = state.view.pending !== false;
     $('cfgLabels').checked = state.view.labels !== false;
-    $('cfgLayout').value = state.view.layout || 'cols';
+    buildInputOptions();
   }
 
   function setScreenEnabled(id, on) {
@@ -895,16 +987,139 @@
   }
 
   function bindCfg() {
+    buildFormatSelects();
     $('btnCfg').addEventListener('click', () => { syncCfgUI(); $('cfgDlg').classList.remove('hidden'); });
     $('cfgClose').addEventListener('click', () => $('cfgDlg').classList.add('hidden'));
     $('cfgDlg').addEventListener('mousedown', (e) => { if (e.target === $('cfgDlg')) $('cfgDlg').classList.add('hidden'); });
     $('cfgS1').addEventListener('change', (e) => setScreenEnabled('s1', e.target.checked));
     $('cfgS2').addEventListener('change', (e) => setScreenEnabled('s2', e.target.checked));
+    ['fs1:s1', 'fs2:s2'].forEach((pair) => { const p = pair.split(':'); $(p[0]).addEventListener('change', (e) => { state.screens[p[1]].aspect = e.target.value; saveLocal(); broadcastNow(); render(); }); });
     const map = { cfgShow1: 'show1', cfgShow2: 'show2', cfgPending: 'pending', cfgLabels: 'labels' };
     Object.keys(map).forEach((elId) => $(elId).addEventListener('change', (e) => { state.view[map[elId]] = e.target.checked; saveLocal(); broadcastNow(); }));
-    $('cfgLayout').addEventListener('change', (e) => { state.view.layout = e.target.value; saveLocal(); broadcastNow(); });
+    $('cfgInput').addEventListener('change', (e) => { state.view.input = e.target.value; saveLocal(); broadcastNow(); render(); });
     $('cfgOpenView').addEventListener('click', () => ensureRegieView());
     $('btnRegie').addEventListener('click', () => ensureRegieView());
+  }
+
+  /* ============================================================
+     PANNEAU PROPRIÉTÉS
+     ============================================================ */
+  function selectedRef() {
+    for (const id of IDS) {
+      const scr = state.screens[id];
+      if (scr.pending && scr.pending.uid === selected) return { id, item: scr.pending, pending: true };
+      const it = scr.live.items.find((i) => i.uid === selected);
+      if (it) return { id, item: it, pending: false };
+    }
+    return null;
+  }
+
+  function updatePropValues(box, it) {
+    box.querySelectorAll('[data-prop]').forEach((el) => {
+      if (document.activeElement === el) return;
+      const k = el.dataset.prop;
+      if (k === 'on' || k === 'paused' || k === 'loop') { el.checked = !!it[k]; return; }
+      let v = 0;
+      if (k === 'x' || k === 'y' || k === 'w' || k === 'h') v = Math.round(it[k] * 100);
+      else if (k === 'op') v = Math.round((it.op == null ? 1 : it.op) * 100);
+      else if (k === 'vol') v = Math.round((it.vol == null ? 1 : it.vol) * 100);
+      el.value = v;
+    });
+  }
+
+  function renderProps() {
+    const box = $('propPanel');
+    if (!box) return;
+    if (box.contains(document.activeElement)) return; /* on ne reconstruit pas pendant la saisie */
+    const ref = selectedRef();
+    if (!ref) { if (box._sig !== 'none') { box._sig = 'none'; box.innerHTML = '<div class="prophead"><span>Propriétés</span></div><div class="empty small">Sélectionne un objet (une ligne de la liste, un fantôme dans l\'aperçu ou une préparation) pour régler ses propriétés.</div>'; } return; }
+    const it = ref.item; const src = sources.get(it.srcId) || { kind: 'image', name: '?' };
+    const sig = it.uid + '|' + src.kind + '|' + (src.kind === 'text' ? JSON.stringify(src.style || {}) + (src.text || '') : '') + '|' + (it.on ? 1 : 0) + '|' + (it.paused ? 1 : 0) + '|' + (it.loop ? 1 : 0) + '|' + (ref.pending ? 'p' : 'l');
+    if (box._sig === sig) { updatePropValues(box, it); return; }
+    box._sig = sig;
+    const pct = (v) => Math.round(v * 100);
+    let h = '<div class="prophead"><span>Propriétés</span><span class="propname">' + icon(src.kind) + ' ' + esc(src.name) + '</span></div>';
+    h += '<div class="prop-tags"><span class="ptag ' + (ref.pending ? 'prep' : 'diff') + '">' + (ref.pending ? 'En préparation' : 'Diffusé') + '</span><span class="ptag">' + kindLabel(src.kind) + '</span>' + (it.on ? '' : '<span class="ptag warn">Masqué</span>') + '</div>';
+    h += '<div class="prop-grid">' +
+      '<label>X <input type="number" data-prop="x" min="-100" max="200" step="1" value="' + pct(it.x) + '"> %</label>' +
+      '<label>Y <input type="number" data-prop="y" min="-100" max="200" step="1" value="' + pct(it.y) + '"> %</label>' +
+      '<label>Largeur <input type="number" data-prop="w" min="1" max="400" step="1" value="' + pct(it.w) + '"> %</label>' +
+      '<label>Hauteur <input type="number" data-prop="h" min="1" max="400" step="1" value="' + pct(it.h) + '"> %</label>' +
+      '<label>Opacité <input type="number" data-prop="op" min="0" max="100" step="5" value="' + Math.round((it.op == null ? 1 : it.op) * 100) + '"> %</label>' +
+      (hasPlay(src) ? '<label>Volume <input type="number" data-prop="vol" min="0" max="150" step="5" value="' + Math.round((it.vol == null ? 1 : it.vol) * 100) + '"> %</label>' : '') +
+      '</div>';
+    h += '<div class="prop-checks"><label class="chk"><input type="checkbox" data-prop="on"' + (it.on ? ' checked' : '') + '> Visible à l\'écran</label>' +
+      (hasPlay(src) ? '<label class="chk"><input type="checkbox" data-prop="paused"' + (it.paused ? ' checked' : '') + '> En pause</label><label class="chk"><input type="checkbox" data-prop="loop"' + (it.loop ? ' checked' : '') + '> Lire en boucle</label>' : '') + '</div>';
+    h += '<div class="prop-btns"><button class="btn sm" data-pact="center">Centrer</button><button class="btn sm" data-pact="fit">Ajuster</button><button class="btn sm" data-pact="fill">Plein écran</button></div>';
+    if (src.kind === 'text') {
+      const st = src.style || {};
+      h += '<div class="prop-sec">Texte</div>' +
+        '<textarea data-tprop="text" rows="2">' + esc(src.text || '') + '</textarea>' +
+        '<div class="prop-grid">' +
+        '<label>Taille <input type="number" data-tprop="size" min="1" max="60" step="1" value="' + (st.size || 8) + '"> %</label>' +
+        '<label>Couleur <input type="color" data-tprop="color" value="' + esc(st.color || '#ffffff') + '"></label>' +
+        '<label>Police<select data-tprop="family">' + FONTS.map((f) => '<option' + (f === (st.family || 'Arial') ? ' selected' : '') + '>' + f + '</option>').join('') + '</select></label>' +
+        '<label>Alignement<select data-tprop="align"><option value="left"' + (st.align === 'left' ? ' selected' : '') + '>Gauche</option><option value="center"' + (st.align !== 'left' && st.align !== 'right' ? ' selected' : '') + '>Centré</option><option value="right"' + (st.align === 'right' ? ' selected' : '') + '>Droite</option></select></label>' +
+        '</div>' +
+        '<div class="prop-checks"><label class="chk"><input type="checkbox" data-tprop="bold"' + (st.bold ? ' checked' : '') + '> Gras</label><label class="chk"><input type="checkbox" data-tprop="italic"' + (st.italic ? ' checked' : '') + '> Italique</label><label class="chk"><input type="checkbox" data-tprop="bgOn"' + (st.bg ? ' checked' : '') + '> Fond</label><label>Couleur du fond <input type="color" data-tprop="bg" value="' + esc(st.bg || '#000000') + '"></label></div>';
+    }
+    box.innerHTML = h;
+  }
+
+  function bindProps() {
+    const box = $('propPanel');
+    const onChange = (e) => {
+      const el = e.target;
+      if (!el.dataset || (!el.dataset.prop && !el.dataset.tprop)) return;
+      const ref = selectedRef(); if (!ref) return;
+      const it = ref.item; const src = sources.get(it.srcId); if (!src) return;
+      if (el.dataset.prop) {
+        const k = el.dataset.prop;
+        if (k === 'on' || k === 'paused' || k === 'loop') it[k] = el.checked;
+        else {
+          const v = parseFloat(el.value); if (isNaN(v)) return;
+          if (k === 'x') it.x = v / 100; else if (k === 'y') it.y = v / 100;
+          else if (k === 'w') it.w = clamp(v / 100, 0.02, 4); else if (k === 'h') it.h = clamp(v / 100, 0.02, 4);
+          else if (k === 'op') it.op = clamp(v / 100, 0, 1);
+          else if (k === 'vol') it.vol = clamp(v / 100, 0, 1.5);
+        }
+        saveLocal(); broadcast(); renderPreview(ref.id); renderScreens();
+        return;
+      }
+      if (el.dataset.tprop) {
+        const k = el.dataset.tprop;
+        src.style = src.style || {};
+        if (k === 'text') { src.text = el.value; src.name = (el.value.replace(/\s+/g, ' ').slice(0, 26) || src.name); }
+        else if (k === 'size') src.style.size = clamp(parseFloat(el.value) || 8, 1, 60);
+        else if (k === 'color') src.style.color = el.value;
+        else if (k === 'family') src.style.family = el.value;
+        else if (k === 'align') src.style.align = el.value;
+        else if (k === 'bold') src.style.bold = el.checked;
+        else if (k === 'italic') src.style.italic = el.checked;
+        else if (k === 'bgOn') src.style.bg = el.checked ? (src.style.bg || '#000000') : '';
+        else if (k === 'bg') { src.style.bg = el.value; }
+        saveLocal(); broadcast(); renderPreview(ref.id); renderScreens(); renderBank();
+        return;
+      }
+    };
+    box.addEventListener('input', onChange);
+    box.addEventListener('change', onChange);
+    box.addEventListener('click', (e) => {
+      const b = e.target.closest('[data-pact]'); if (!b) return;
+      const ref = selectedRef(); if (!ref) return;
+      const it = ref.item; const src = sources.get(it.srcId) || {};
+      const sa = arOf(state.screens[ref.id].aspect);
+      const act = b.dataset.pact;
+      if (act === 'center') { it.x = (1 - it.w) / 2; it.y = (1 - it.h) / 2; }
+      else if (act === 'fill') { it.x = 0; it.y = 0; it.w = 1; it.h = 1; }
+      else if (act === 'fit') {
+        if (src.kind === 'audio') return;
+        if (src.kind === 'text') { it.w = 0.9; it.x = 0.05; }
+        else { const ar = (src.w && src.h) ? src.w / src.h : 16 / 9; let w = 1, h = w * sa / ar; if (h > 1) { h = 1; w = h * ar / sa; } it.w = w; it.h = h; it.x = (1 - w) / 2; it.y = (1 - h) / 2; }
+      }
+      saveLocal(); broadcast(); renderPreview(ref.id); renderProps(); box._sig = '';
+      renderProps();
+    });
   }
 
   /* ============================================================
@@ -919,6 +1134,7 @@
     renderPendingBar();
     mixerSig = '';
     renderMixer();
+    renderProps();
     checkOutputs();
   }
 
@@ -975,7 +1191,7 @@
      ============================================================ */
   async function boot() {
     initPreviewLayers();
-    bindBank(); bindPanel('s1'); bindPanel('s2'); bindOutputButtons(); bindMixer(); bindTx(); bindCfg(); observeStages();
+    bindBank(); bindPanel('s1'); bindPanel('s2'); bindOutputButtons(); bindMixer(); bindTx(); bindCfg(); bindProps(); observeStages();
 
     await loadLocal();
 
@@ -989,6 +1205,7 @@
     $('fileImage').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
     $('fileAudio').addEventListener('change', (e) => { addFiles(e.target.files); e.target.value = ''; });
     $('btnShare').addEventListener('click', () => { addShare(); });
+    $('btnCam').addEventListener('click', () => { addCamera(); });
     $('btnMixer').addEventListener('click', () => toggleMixer());
 
     window.addEventListener('beforeunload', () => { try { broadcastNow(); } catch (e) {} });

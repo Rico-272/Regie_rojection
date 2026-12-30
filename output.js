@@ -1,7 +1,7 @@
 /* Régie Projection — fenêtre de sortie (v2) : n'affiche QUE le direct, aucun cadre ni texte de préparation */
 (function () {
   'use strict';
-  const { CH, applyText, applyGeometry } = window.Common;
+  const { CH, applyText, applyGeometry, arOf } = window.Common;
   const qs = new URLSearchParams(location.search);
   const OUT = qs.get('out') === 's2' ? 's2' : 's1';
   const $ = (id) => document.getElementById(id);
@@ -99,7 +99,7 @@
       const a = document.createElement('audio'); a.preload = 'auto'; a.src = src.url; a.muted = true;
       el.appendChild(a); return { el, media: a, audio: a, srcId: src.id };
     }
-    if (src.kind === 'share') {
+    if (src.kind === 'share' || src.kind === 'camera') {
       const v = document.createElement('video'); v.playsInline = true; v.autoplay = true; v.muted = true;
       v.srcObject = shares.get(src.id) ? shares.get(src.id).stream : null;
       el.classList.add('share'); el.appendChild(v);
@@ -133,7 +133,7 @@
     items.forEach((it) => {
       const src = sources.get(it.srcId);
       if (src.kind === 'video' || src.kind === 'audio') { if (!src.url) { loadUrl(src.id); return; } }
-      if (src.kind === 'share') { if (!shares.has(src.id)) return; }
+      if (src.kind === 'share' || src.kind === 'camera') { if (!shares.has(src.id)) return; }
       keep.add(it.uid);
       let n = nodes.get(it.uid);
       if (n && n.srcId !== it.srcId) { destroyNode(n); nodes.delete(it.uid); n = null; }
@@ -146,6 +146,7 @@
       if (n.el !== want) liveLayer.insertBefore(n.el, want);
       prevEl = n.el;
       applyGeometry(n.el, it, src);
+      n.el.style.opacity = it.op == null ? 1 : it.op;
       if (src.kind === 'text') applyText(n.el, src);
       if (n.share && n.video && n.video.srcObject === null && shares.get(src.id)) { n.video.srcObject = shares.get(src.id).stream; playSafe(n.video); }
       if (n.video && !n.share) { if (it.paused) { try { n.video.pause(); } catch (e) {} } else if (n.video.paused && !n.video.ended) playSafe(n.video); }
@@ -191,11 +192,23 @@
   let rafPending = false;
   function scheduleRender() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; render(); }); }
 
+  function fullStage() { stage.style.left = '0'; stage.style.top = '0'; stage.style.width = '100vw'; stage.style.height = '100vh'; stage.style.setProperty('--sw', '100vw'); stage.style.setProperty('--sh', '100vh'); }
+  function fitStage(s) {
+    const sa = arOf(s && s.aspect);
+    const W = window.innerWidth, H = window.innerHeight;
+    let w = W, h = W / sa;
+    if (h > H) { h = H; w = H * sa; }
+    stage.style.left = ((W - w) / 2) + 'px'; stage.style.top = ((H - h) / 2) + 'px';
+    stage.style.width = w + 'px'; stage.style.height = h + 'px';
+    stage.style.setProperty('--sw', w + 'px'); stage.style.setProperty('--sh', h + 'px');
+  }
+
   function render() {
-    if (!stateMsg || !scr) { hint.textContent = 'En attente de la régie… Ouvre la page principale et clique sur « Sortie ' + (OUT === 's1' ? '1' : '2') + ' ».'; hint.classList.remove('hidden'); stage.style.background = '#000'; clearLive(); return; }
-    if (scr.enabled === false) { hint.textContent = 'Écran désactivé dans la régie'; hint.classList.remove('hidden'); stage.style.background = '#000'; clearLive(); updateSoundBtn(); return; }
+    if (!stateMsg || !scr) { fullStage(); hint.textContent = 'En attente de la régie… Ouvre la page principale et clique sur « Sortie ' + (OUT === 's1' ? '1' : '2') + ' ».'; hint.classList.remove('hidden'); stage.style.background = '#000'; clearLive(); return; }
+    if (scr.enabled === false) { fullStage(); hint.textContent = 'Écran désactivé dans la régie'; hint.classList.remove('hidden'); stage.style.background = '#000'; clearLive(); updateSoundBtn(); return; }
     hint.classList.add('hidden');
     stage.style.background = scr.bg || '#000000';
+    fitStage(scr);
     syncLive();
     applyVolumes();
     updateSoundBtn();
@@ -221,7 +234,7 @@
       scr = m.screens[OUT];
       if (typeof m.master === 'number') stateMsg.master = m.master;
       /* demander les partages d'écran pas encore reçus */
-      metas.forEach((mt) => { if (mt.kind === 'share' && !shares.has(mt.id)) bc.postMessage({ t: 'share-hello', from: OUT, to: mainId, share: mt.id }); });
+      metas.forEach((mt) => { if ((mt.kind === 'share' || mt.kind === 'camera') && !shares.has(mt.id)) bc.postMessage({ t: 'share-hello', from: OUT, to: mainId, share: mt.id }); });
       scheduleRender();
     }
   };
@@ -248,5 +261,6 @@
   document.addEventListener('pointerdown', () => { if (actx && actx.state !== 'running') unlockAudio(); }, true);
   document.addEventListener('keydown', () => { if (actx && actx.state !== 'running') unlockAudio(); }, true);
 
+  window.addEventListener('resize', () => { if (scr && stateMsg) render(); });
   render();
 })();

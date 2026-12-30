@@ -38,6 +38,7 @@
           <label class="btn">＋ Musique<input type="file" id="fileAudio" accept="audio/*" multiple hidden></label>
           <button class="btn" id="btnText">＋ Texte</button>
           <button class="btn" id="btnShare" title="Partager une fenêtre ou tout l'écran du PC">＋ Écran / fenêtre</button>
+          <button class="btn" id="btnCam" title="Utiliser une caméra (webcam, caméra USB)">＋ Caméra</button>
         </div>
       </div>
       <div id="bankList" class="banklist"></div>
@@ -59,6 +60,7 @@
       <div class="pv-head"><span>Sortie 2 · diffusé</span><span class="pv-state" id="pv-state-s2">HORS LIGNE</span></div>
       <div class="pv-frame"><div class="pv-stage" id="prev-s2"><span class="pv-void">Écran noir</span></div></div>
     </div>
+    <div class="panel propPanel" id="propPanel"></div>
   </aside>
 </main>
 
@@ -88,19 +90,21 @@
       <div class="cfg-grid">
         <label class="chk"><input type="checkbox" id="cfgS1" checked> Écran 1 actif</label>
         <label class="chk"><input type="checkbox" id="cfgS2" checked> Écran 2 actif</label>
+        <label>Format de l'écran 1<select id="fs1"></select></label>
+        <label>Format de l'écran 2<select id="fs2"></select></label>
       </div>
-      <p class="cfg-note">Un écran désactivé disparaît de la régie : ses boutons dans la banque, son panneau, son aperçu, ses tranches du mélangeur et sa case dans l'écran régie ne s'affichent plus. Sa fenêtre de sortie, si elle est ouverte, reste au noir.</p>
+      <p class="cfg-note">Un écran désactivé disparaît de la régie : ses boutons dans la banque, son panneau, son aperçu, ses tranches du mélangeur et sa case dans l'écran régie ne s'affichent plus. Sa fenêtre de sortie, si elle est ouverte, reste au noir. Le format choisi s'applique à la sortie (l'image est ajustée au format, avec bandes noires si l'écran physique diffère), à l'aperçu et à l'écran régie.</p>
     </div>
     <div class="cfg-sec">
-      <h3>🖥 Écran régie (multiview)</h3>
+      <h3>🖥 Écran régie</h3>
       <div class="cfg-grid">
-        <label class="chk"><input type="checkbox" id="cfgShow1" checked> Afficher l'écran 1</label>
-        <label class="chk"><input type="checkbox" id="cfgShow2" checked> Afficher l'écran 2</label>
+        <label class="chk"><input type="checkbox" id="cfgShow1" checked> Case Sortie 1 affichée</label>
+        <label class="chk"><input type="checkbox" id="cfgShow2" checked> Case Sortie 2 affichée</label>
         <label class="chk"><input type="checkbox" id="cfgPending" checked> Afficher la préparation</label>
         <label class="chk"><input type="checkbox" id="cfgLabels" checked> Afficher les étiquettes</label>
-        <label>Disposition<select id="cfgLayout"><option value="cols">Côte à côte</option><option value="rows">Empilé</option><option value="grid">Grille (1 ou 2 colonnes)</option></select></label>
+        <label>Entrée de la 4e case<select id="cfgInput"></select></label>
       </div>
-      <p class="cfg-note">L'écran régie est une fenêtre séparée qui montre en direct la sortie de chaque écran actif, avec la préparation en pointillé si tu l'actives. Ouvre-le puis mets-le sur un moniteur de contrôle, ou en petit dans un coin.</p>
+      <p class="cfg-note">L'écran régie affiche 4 cases : Sortie 1, Sortie 2, les paramètres + l'heure, et l'entrée choisie ici (préparation d'un écran ou un média de la banque). Le choix se change aussi directement dans la 4e case.</p>
       <button class="btn primary" id="cfgOpenView">🖥 Ouvrir l'écran régie</button>
     </div>
     <div class="modal-actions"><button class="btn ghost" id="cfgClose">Fermer</button></div>
