@@ -95,7 +95,7 @@
     let prevEl = null;
     items.forEach((it) => {
       const src = sources.get(it.srcId);
-      if (src.kind === 'video' && !src.url) { loadUrl(src.id); return; }
+      if ((src.kind === 'video' || src.kind === 'image' || src.kind === 'gif') && !src.url) { loadUrl(src.id); return; }
       keep.add(it.uid);
       let n = cell.nodes.get(it.uid);
       if (n && n.srcId !== it.srcId) { n.el.remove(); cell.nodes.delete(it.uid); n = null; }
@@ -115,7 +115,7 @@
     const p = view.pending !== false ? scr.pending : null;
     const psrc = p ? sources.get(p.srcId) : null;
     if (!p || !psrc) { if (cell.pnode) { cell.pnode.remove(); cell.pnode = null; cell.puid = null; cell.psrc = null; } return; }
-    if (psrc.kind === 'video' && !psrc.url) { loadUrl(psrc.id); return; }
+    if ((psrc.kind === 'video' || psrc.kind === 'image' || psrc.kind === 'gif') && !psrc.url) { loadUrl(psrc.id); return; }
     if (cell.puid !== p.uid) {
       if (cell.pnode) cell.pnode.remove();
       cell.pnode = buildNode(p, psrc, true).el;
@@ -216,8 +216,8 @@
     cell.ph.classList.toggle('hidden', !!src);
     cell.canvas.style.background = '#000';
     if (!src || !item) { if (cell.node) { cell.node.el.remove(); cell.node = null; cell.uid = null; } return; }
-    if (src.kind === 'video' && !src.url) loadUrl(src.id);
-    const key = item.uid + '|' + src.kind;
+    if ((src.kind === 'video' || src.kind === 'image' || src.kind === 'gif') && !src.url) loadUrl(src.id);
+    const key = item.uid + '|' + src.kind + '|' + (src.url ? 'u' : 'n');
     if (cell.node && cell.uid !== key) { cell.node.el.remove(); cell.node = null; cell.uid = null; }
     if (!cell.node) {
       const el = document.createElement('div'); el.className = 'mv-item';
