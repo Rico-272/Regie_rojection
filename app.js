@@ -562,7 +562,7 @@
       keep.add(it.uid);
       let n = nodes.get(it.uid);
       if (n && n.srcId !== it.srcId) { n.el.remove(); nodes.delete(it.uid); n = null; }
-      if (!n) { n = pvMediaNode(it, src); }
+      if (!n) { n = pvMediaNode(it, src); nodes.set(it.uid, n); }
       const want = prevEl ? prevEl.nextSibling : host.firstChild;
       if (n.el !== want) host.insertBefore(n.el, want);
       prevEl = n.el;
@@ -580,7 +580,7 @@
       if (src.kind !== 'audio') return;
       keep.add(it.uid);
       let n = nodes.get(it.uid);
-      if (!n) { n = pvMediaNode(it, src); host.appendChild(n.el); }
+      if (!n) { n = pvMediaNode(it, src); nodes.set(it.uid, n); host.appendChild(n.el); }
     });
     [...nodes.keys()].forEach((k) => { if (!keep.has(k)) { nodes.get(k).el.remove(); nodes.delete(k); } });
 
