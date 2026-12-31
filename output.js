@@ -132,7 +132,7 @@
     let prevEl = null;
     items.forEach((it) => {
       const src = sources.get(it.srcId);
-      if (src.kind === 'video' || src.kind === 'audio') { if (!src.url) { loadUrl(src.id); return; } }
+      if (src.kind === 'video' || src.kind === 'audio' || src.kind === 'image' || src.kind === 'gif') { if (!src.url) { loadUrl(src.id); return; } }
       if (src.kind === 'share' || src.kind === 'camera') { if (!shares.has(src.id)) return; }
       keep.add(it.uid);
       let n = nodes.get(it.uid);
