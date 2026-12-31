@@ -37,7 +37,8 @@
   const enabledIds = () => IDS.filter(isEnabled);
   const hasPlay = (src) => src && (src.kind === 'video' || src.kind === 'audio');
   const isLiveSrc = (src) => src && (src.kind === 'share' || src.kind === 'camera');
-  const isVisual = (src) => src && (src.kind === 'video' || src.kind === 'image' || src.kind === 'gif' || src.kind === 'share' || src.kind === 'camera' || src.kind === 'text');
+  const isVisual = (src) => src && (src.kind === 'video' || src.kind === 'image' || src.kind === 'gif' || src.kind === 'share' || src.kind === 'camera' || src.kind === 'text' || src.kind === 'clock');
+  const isTextLike = (src) => src && (src.kind === 'text' || src.kind === 'clock');
 
   /* ============================================================
      INDEXEDDB (les fichiers restent dans le navigateur, sur ce PC)
@@ -66,7 +67,7 @@
       try {
         const data = {
           v: 2, mainId: state.mainId, master: state.master, view: state.view,
-          bank: [...sources.values()].filter((s) => s.blobId).map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style, sig: s.sig, blobId: s.blobId, size: s.size, w: s.w, h: s.h })),
+          bank: [...sources.values()].filter((s) => s.blobId || s.kind === 'clock').map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style, sig: s.sig, blobId: s.blobId, size: s.size, w: s.w, h: s.h, clock: s.clock })),
           screens: {}
         };
         IDS.forEach((id) => { const s = state.screens[id]; data.screens[id] = { bg: s.bg, outVol: s.outVol, muted: s.muted, enabled: s.enabled !== false, aspect: s.aspect || '16:9' }; });
@@ -88,6 +89,7 @@
     });
     const bank = Array.isArray(data.bank) ? data.bank : [];
     for (const s of bank) {
+      if (s.kind === 'clock') { sources.set(s.id, Object.assign({}, s)); continue; }
       const blob = await dbGet(s.blobId).catch(() => null);
       if (!blob) continue;
       const src = Object.assign({}, s);
@@ -102,7 +104,7 @@
   const bc = ('BroadcastChannel' in window) ? new BroadcastChannel(CH) : null;
 
   function sourcesMeta() {
-    return [...sources.values()].map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style, w: s.w, h: s.h }));
+    return [...sources.values()].map((s) => ({ id: s.id, kind: s.kind, name: s.name, text: s.text, style: s.style, w: s.w, h: s.h, clock: s.clock }));
   }
   function payload() {
     return { t: 'state', from: state.mainId, to: 'outputs', screens: JSON.parse(JSON.stringify(state.screens)), sources: sourcesMeta(), master: state.master, view: state.view };
@@ -150,13 +152,13 @@
     clearTimeout(toastTimer);
     toastTimer = setTimeout(() => el.classList.remove('show'), 3400);
   }
-  function icon(kind) { return kind === 'video' ? '🎬' : kind === 'gif' ? '🌀' : kind === 'text' ? '🅣' : kind === 'audio' ? '🎵' : kind === 'share' ? '🖥' : kind === 'camera' ? '📷' : '🖼'; }
-  function kindLabel(kind) { return kind === 'video' ? 'Vidéo' : kind === 'gif' ? 'GIF' : kind === 'text' ? 'Texte' : kind === 'audio' ? 'Musique' : kind === 'share' ? 'Partage d\'écran' : kind === 'camera' ? 'Caméra' : 'Image'; }
+  function icon(kind) { return kind === 'video' ? '🎬' : kind === 'gif' ? '🌀' : kind === 'text' ? '🅣' : kind === 'clock' ? '🕒' : kind === 'audio' ? '🎵' : kind === 'share' ? '🖥' : kind === 'camera' ? '📷' : '🖼'; }
+  function kindLabel(kind) { return kind === 'video' ? 'Vidéo' : kind === 'gif' ? 'GIF' : kind === 'text' ? 'Texte' : kind === 'clock' ? 'Horloge' : kind === 'audio' ? 'Musique' : kind === 'share' ? 'Partage d\'écran' : kind === 'camera' ? 'Caméra' : 'Image'; }
   function fmtSize(n) { if (!n) return ''; if (n > 1048576) return (n / 1048576).toFixed(1) + ' Mo'; if (n > 1024) return Math.round(n / 1024) + ' Ko'; return n + ' o'; }
 
   function defaultGeom(src, screenId) {
     const sa = screenId ? arOf(state.screens[screenId].aspect) : 16 / 9;
-    if (src.kind === 'text') return { x: 0.15, y: 0.36, w: 0.7, h: 0.28 };
+    if (isTextLike(src)) return { x: 0.15, y: 0.36, w: 0.7, h: 0.28 };
     if (src.kind === 'audio') return { x: 0.1, y: 0.45, w: 0.8, h: 0.1 };
     const ar = (src.w && src.h) ? src.w / src.h : 16 / 9;
     const full = (src.kind === 'share' || src.kind === 'camera');
@@ -503,7 +505,7 @@
   function pvMediaNode(it, src) {
     const el = document.createElement('div');
     el.className = 'pv-item';
-    if (src.kind === 'text') { el.classList.add('txt'); applyText(el, src); return { el, srcId: src.id }; }
+    if (isTextLike(src)) { el.classList.add('txt'); applyText(el, src); return { el, srcId: src.id }; }
     if (src.kind === 'video') {
       const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src.url;
       el.appendChild(v); return { el, video: v, srcId: src.id };
@@ -525,13 +527,13 @@
     const el = document.createElement('div');
     el.className = 'pv-item pv-edit';
     let inner = null;
-    if (src.kind === 'text') { el.classList.add('txt'); applyText(el, src); }
+    if (isTextLike(src)) { el.classList.add('txt'); applyText(el, src); }
     else if (src.kind === 'audio') { el.classList.add('pv-audioprep'); el.textContent = '🎵 ' + src.name + ' — en préparation (silencieux)'; }
     else if (src.kind === 'video') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.src = src.url; el.appendChild(v); inner = v; }
     else if (src.kind === 'share' || src.kind === 'camera') { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.autoplay = true; if (src.stream) v.srcObject = src.stream; el.appendChild(v); inner = v; const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); }
     else { const im = document.createElement('img'); im.src = src.url; im.alt = ''; im.draggable = false; el.appendChild(im); }
     if (src.kind !== 'audio') {
-      const hs = src.kind === 'text' ? ['e', 'w'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
+      const hs = isTextLike(src) ? ['e', 'w'] : ['nw', 'n', 'ne', 'e', 'se', 's', 'sw', 'w'];
       hs.forEach((h) => { const d = document.createElement('div'); d.className = 'h h-' + h; d.dataset.h = h; el.appendChild(d); });
     }
     el._uid = p.uid; el._video = inner;
@@ -556,7 +558,7 @@
     items.forEach((it) => {
       const src = sources.get(it.srcId);
       if (src.kind === 'audio') return;
-      if (src.kind !== 'text' && !isLiveSrc(src) && !src.url) return;
+      if (!isTextLike(src) && !isLiveSrc(src) && !src.url) return;
       keep.add(it.uid);
       let n = nodes.get(it.uid);
       if (n && n.srcId !== it.srcId) { n.el.remove(); nodes.delete(it.uid); n = null; }
@@ -566,7 +568,7 @@
       prevEl = n.el;
       applyGeometry(n.el, it, src);
       n.el.style.opacity = it.op == null ? 1 : it.op;
-      if (src.kind === 'text') applyText(n.el, src);
+      if (isTextLike(src)) applyText(n.el, src);
       if (n.video && !n.share) {
         n.video.loop = !!it.loop;
         if (it.paused) { try { n.video.pause(); } catch (e) {} }
@@ -590,13 +592,14 @@
     else {
       const p = tgt.item;
       const src = sources.get(p.srcId);
-      const ready = src && (src.kind === 'text' || isLiveSrc(src) || src.kind === 'audio' || !!src.url);
+      const ready = src && (isTextLike(src) || isLiveSrc(src) || src.kind === 'audio' || !!src.url);
       if (ready) {
         if (en && (en._uid !== p.uid || en._mode !== tgt.mode)) { en.remove(); en = null; pvEdit[id] = null; }
         if (!en) {
           en = pvEditBuild(p, src);
           if (tgt.mode === 'ghost') en.classList.add('pv-ghost');
           en._mode = tgt.mode;
+          en._srcId = src.id;
           en.addEventListener('pointerdown', (e) => startPvDrag(id, e));
           en.addEventListener('wheel', (e) => pvWheel(id, e), { passive: false });
           prepHost.appendChild(en);
@@ -606,7 +609,7 @@
           applyGeometry(en, p, src);
           if (tgt.mode !== 'ghost') en.style.opacity = p.op == null ? 1 : p.op;
         }
-        if (src.kind === 'text') {
+        if (isTextLike(src)) {
           const hs = [...en.querySelectorAll('.h')];
           applyText(en, src);
           hs.forEach((h) => en.appendChild(h));
@@ -640,7 +643,7 @@
     if (!handle) { p.x = clamp(s.x + dx, -s.w + 0.08, 0.92); p.y = clamp(s.y + dy, -s.h + 0.08, 0.92); return; }
     const left = handle.indexOf('w') >= 0, right = handle.indexOf('e') >= 0, top = handle.indexOf('n') >= 0, bottom = handle.indexOf('s') >= 0;
     const src = sources.get(p.srcId) || {};
-    if (src.kind === 'text') {
+    if (isTextLike(src)) {
       if (right) p.w = clamp(s.w + dx, 0.03, 4);
       if (left) { const nw = s.w - dx; if (nw >= 0.03) { p.w = Math.min(nw, 4); p.x = s.x + (s.w - p.w); } }
       return;
@@ -704,7 +707,7 @@
     const f = e.deltaY < 0 ? 1.06 : 1 / 1.06;
     const cx = p.x + p.w / 2, cy = p.y + p.h / 2;
     const w = clamp(p.w * f, 0.03, 4);
-    if (src.kind === 'text') { p.h = p.h * (w / p.w); p.w = w; }
+    if (isTextLike(src)) { p.h = p.h * (w / p.w); p.w = w; }
     else { const r = $('prev-' + id).getBoundingClientRect(); const ar = (src.w && src.h) ? src.w / src.h : 16 / 9; p.w = w; p.h = w * (r.width / r.height) / ar; }
     p.x = cx - p.w / 2; p.y = cy - p.h / 2;
     const el = pvEdit[id]; if (el) applyGeometry(el, p, src);
@@ -948,6 +951,77 @@
   }
 
   /* ============================================================
+     DIALOGUE HORLOGE (heure en temps réel, date, compte à rebours)
+     ============================================================ */
+  let ckStyle = { family: 'Arial', size: 8, color: '#ffffff', bold: true, italic: false, align: 'center', bg: '' };
+
+  function ckPad(n) { return (n < 10 ? '0' : '') + n; }
+
+  /* Minuit qui vient (par défaut pour un compte à rebours) */
+  function defaultTargetValue() {
+    const n = new Date();
+    const d = new Date(n.getFullYear(), n.getMonth(), n.getDate() + 1, 0, 0, 0);
+    return d.getFullYear() + '-' + ckPad(d.getMonth() + 1) + '-' + ckPad(d.getDate()) + 'T' + ckPad(d.getHours()) + ':' + ckPad(d.getMinutes());
+  }
+
+  function clockName(src) {
+    const c = src.clock || {};
+    if (c.mode === 'date') return 'Date';
+    if (c.mode === 'countdown') { const l = (c.label || '').trim(); return l ? ('Décompte · ' + l.slice(0, 22)) : 'Compte à rebours'; }
+    return 'Horloge';
+  }
+
+  function clockCfgFromDlg() {
+    return {
+      mode: $('ckMode').value,
+      sec: $('ckSec').checked,
+      h12: $('ckH12').checked,
+      dateFmt: $('ckFmt').value,
+      target: $('ckTarget').value || defaultTargetValue(),
+      label: $('ckLabel').value.trim(),
+      done: $('ckDone').value.trim()
+    };
+  }
+
+  function readCk() {
+    ckStyle = {
+      family: $('ckFont').value, size: +$('ckSize').value, color: $('ckColor').value,
+      bold: $('ckBold').checked, italic: $('ckItalic').checked, align: $('ckAlign').value,
+      bg: $('ckBgOn').checked ? $('ckBg').value : ''
+    };
+    $('ckSizeOut').textContent = ckStyle.size + ' %';
+    const mode = $('ckMode').value;
+    $('ckSecRow').classList.toggle('hidden', mode !== 'time');
+    $('ckH12Row').classList.toggle('hidden', mode !== 'time');
+    $('ckFmtRow').classList.toggle('hidden', mode !== 'date');
+    ['ckTargetRow', 'ckLabelRow', 'ckDoneRow'].forEach((id) => $(id).classList.toggle('hidden', mode !== 'countdown'));
+    if (mode === 'countdown' && !$('ckTarget').value) $('ckTarget').value = defaultTargetValue();
+    applyText($('ckPreview'), { kind: 'clock', clock: clockCfgFromDlg(), style: ckStyle });
+  }
+  function openClock() { $('clockDlg').classList.remove('hidden'); readCk(); }
+  function closeClock() { $('clockDlg').classList.add('hidden'); }
+
+  function bindClock() {
+    $('ckFont').innerHTML = FONTS.map((f) => '<option value="' + f + '">' + f + '</option>').join('');
+    if (!$('ckTarget').value) $('ckTarget').value = defaultTargetValue();
+    ['ckMode', 'ckSec', 'ckH12', 'ckFmt', 'ckTarget', 'ckLabel', 'ckDone', 'ckFont', 'ckSize', 'ckColor', 'ckBold', 'ckItalic', 'ckAlign', 'ckBgOn', 'ckBg'].forEach((id) => $(id).addEventListener('input', readCk));
+    $('ckMode').addEventListener('change', readCk);
+    $('btnClock').addEventListener('click', openClock);
+    $('ckCancel').addEventListener('click', closeClock);
+    $('clockDlg').addEventListener('mousedown', (e) => { if (e.target === $('clockDlg')) closeClock(); });
+    $('ckAdd').addEventListener('click', () => {
+      readCk();
+      const id = uid();
+      const src = { id, kind: 'clock', name: '', sig: 'clock|' + id, clock: clockCfgFromDlg(), style: Object.assign({}, ckStyle), w: 0, h: 0 };
+      src.name = clockName(src);
+      sources.set(id, src);
+      closeClock();
+      saveLocal(); broadcastNow(); renderBank();
+      toast('Horloge « ' + src.name + ' » ajoutée à la banque (pas encore diffusée) → envoie-la sur un écran, puis Entrée');
+    });
+  }
+
+  /* ============================================================
      RÉGLAGES (écrans actifs + écran régie)
      ============================================================ */
   const FORMATS = [['16:9', '16:9 · standard'], ['16:10', '16:10'], ['4:3', '4:3'], ['5:4', '5:4'], ['1:1', '1:1 · carré'], ['21:9', '21:9 · ultra-large'], ['9:16', '9:16 · vertical'], ['2:1', '2:1'], ['5:3', '5:3']];
@@ -1025,6 +1099,16 @@
       else if (k === 'vol') v = Math.round((it.vol == null ? 1 : it.vol) * 100);
       el.value = v;
     });
+    const csrc = sources.get(it.srcId) || {};
+    box.querySelectorAll('[data-cprop]').forEach((el) => {
+      if (document.activeElement === el) return;
+      const k = el.dataset.cprop; const c = csrc.clock || {};
+      if (k === 'sec') el.checked = c.sec !== false;
+      else if (k === 'h12') el.checked = !!c.h12;
+      else if (k === 'mode') el.value = c.mode || 'time';
+      else if (k === 'dateFmt') el.value = c.dateFmt || 'full';
+      else el.value = c[k] || '';
+    });
   }
 
   function renderProps() {
@@ -1034,7 +1118,7 @@
     const ref = selectedRef();
     if (!ref) { if (box._sig !== 'none') { box._sig = 'none'; box.innerHTML = '<div class="prophead"><span>Propriétés</span></div><div class="empty small">Sélectionne un objet (une ligne de la liste, un fantôme dans l\'aperçu ou une préparation) pour régler ses propriétés.</div>'; } return; }
     const it = ref.item; const src = sources.get(it.srcId) || { kind: 'image', name: '?' };
-    const sig = it.uid + '|' + src.kind + '|' + (src.kind === 'text' ? JSON.stringify(src.style || {}) + (src.text || '') : '') + '|' + (it.on ? 1 : 0) + '|' + (it.paused ? 1 : 0) + '|' + (it.loop ? 1 : 0) + '|' + (ref.pending ? 'p' : 'l');
+    const sig = it.uid + '|' + src.kind + '|' + (isTextLike(src) ? JSON.stringify(src.style || {}) + (src.text || '') + JSON.stringify(src.clock || {}) : '') + '|' + (it.on ? 1 : 0) + '|' + (it.paused ? 1 : 0) + '|' + (it.loop ? 1 : 0) + '|' + (ref.pending ? 'p' : 'l');
     if (box._sig === sig) { updatePropValues(box, it); return; }
     box._sig = sig;
     const pct = (v) => Math.round(v * 100);
@@ -1051,10 +1135,10 @@
     h += '<div class="prop-checks"><label class="chk"><input type="checkbox" data-prop="on"' + (it.on ? ' checked' : '') + '> Visible à l\'écran</label>' +
       (hasPlay(src) ? '<label class="chk"><input type="checkbox" data-prop="paused"' + (it.paused ? ' checked' : '') + '> En pause</label><label class="chk"><input type="checkbox" data-prop="loop"' + (it.loop ? ' checked' : '') + '> Lire en boucle</label>' : '') + '</div>';
     h += '<div class="prop-btns"><button class="btn sm" data-pact="center">Centrer</button><button class="btn sm" data-pact="fit">Ajuster</button><button class="btn sm" data-pact="fill">Plein écran</button></div>';
-    if (src.kind === 'text') {
+    if (isTextLike(src)) {
       const st = src.style || {};
-      h += '<div class="prop-sec">Texte</div>' +
-        '<textarea data-tprop="text" rows="2">' + esc(src.text || '') + '</textarea>' +
+      h += '<div class="prop-sec">' + (src.kind === 'clock' ? 'Style du texte' : 'Texte') + '</div>' +
+        (src.kind === 'text' ? '<textarea data-tprop="text" rows="2">' + esc(src.text || '') + '</textarea>' : '') +
         '<div class="prop-grid">' +
         '<label>Taille <input type="number" data-tprop="size" min="1" max="60" step="1" value="' + (st.size || 8) + '"> %</label>' +
         '<label>Couleur <input type="color" data-tprop="color" value="' + esc(st.color || '#ffffff') + '"></label>' +
@@ -1063,6 +1147,18 @@
         '</div>' +
         '<div class="prop-checks"><label class="chk"><input type="checkbox" data-tprop="bold"' + (st.bold ? ' checked' : '') + '> Gras</label><label class="chk"><input type="checkbox" data-tprop="italic"' + (st.italic ? ' checked' : '') + '> Italique</label><label class="chk"><input type="checkbox" data-tprop="bgOn"' + (st.bg ? ' checked' : '') + '> Fond</label><label>Couleur du fond <input type="color" data-tprop="bg" value="' + esc(st.bg || '#000000') + '"></label></div>';
     }
+    if (src.kind === 'clock') {
+      const c = src.clock || {};
+      const mode = c.mode === 'date' ? 'date' : (c.mode === 'countdown' ? 'countdown' : 'time');
+      h += '<div class="prop-sec">Horloge</div>' +
+        '<div class="prop-grid">' +
+        '<label>Affichage<select data-cprop="mode"><option value="time"' + (mode === 'time' ? ' selected' : '') + '>Heure en temps réel</option><option value="date"' + (mode === 'date' ? ' selected' : '') + '>Date</option><option value="countdown"' + (mode === 'countdown' ? ' selected' : '') + '>Compte à rebours</option></select></label>' +
+        (mode === 'date' ? '<label>Format<select data-cprop="dateFmt"><option value="full"' + ((c.dateFmt || 'full') === 'full' ? ' selected' : '') + '>Complète (jeudi 31 décembre 2026)</option><option value="long"' + (c.dateFmt === 'long' ? ' selected' : '') + '>Sans le jour (31 décembre 2026)</option><option value="short"' + (c.dateFmt === 'short' ? ' selected' : '') + '>Numérique (31/12/2026)</option></select></label>' : '') +
+        (mode === 'countdown' ? '<label>Échéance (date et heure)<input type="datetime-local" data-cprop="target" value="' + esc(c.target || '') + '"></label>' : '') +
+        '</div>' +
+        (mode === 'time' ? '<div class="prop-checks"><label class="chk"><input type="checkbox" data-cprop="sec"' + (c.sec !== false ? ' checked' : '') + '> Secondes</label><label class="chk"><input type="checkbox" data-cprop="h12"' + (c.h12 ? ' checked' : '') + '> Format 12 h (AM/PM)</label></div>' : '') +
+        (mode === 'countdown' ? '<div class="prop-grid"><label>Texte avant (facultatif)<input type="text" data-cprop="label" maxlength="40" value="' + esc(c.label || '') + '"></label><label>Texte à l’échéance<input type="text" data-cprop="done" maxlength="40" value="' + esc(c.done || '') + '"></label></div><p class="prop-note">Une fois l’échéance passée, le texte « à l’échéance » remplace le compte ; laisse-le vide pour rester à 00:00:00.</p>' : '');
+    }
     box.innerHTML = h;
   }
 
@@ -1070,7 +1166,7 @@
     const box = $('propPanel');
     const onChange = (e) => {
       const el = e.target;
-      if (!el.dataset || (!el.dataset.prop && !el.dataset.tprop)) return;
+      if (!el.dataset || (!el.dataset.prop && !el.dataset.tprop && !el.dataset.cprop)) return;
       const ref = selectedRef(); if (!ref) return;
       const it = ref.item; const src = sources.get(it.srcId); if (!src) return;
       if (el.dataset.prop) {
@@ -1101,9 +1197,25 @@
         saveLocal(); broadcast(); renderPreview(ref.id); renderScreens(); renderBank();
         return;
       }
+      if (el.dataset.cprop) {
+        const k = el.dataset.cprop;
+        src.clock = src.clock || {};
+        if (k === 'mode') src.clock.mode = el.value;
+        else if (k === 'dateFmt') src.clock.dateFmt = el.value;
+        else if (k === 'sec') src.clock.sec = el.checked;
+        else if (k === 'h12') src.clock.h12 = el.checked;
+        else if (k === 'target') src.clock.target = el.value || defaultTargetValue();
+        else if (k === 'label' || k === 'done') src.clock[k] = el.value;
+        src.name = clockName(src);
+        saveLocal(); broadcast(); renderPreview(ref.id); renderScreens(); renderBank();
+        if (el.tagName === 'SELECT') el.blur();
+        box._sig = ''; renderProps();
+        return;
+      }
     };
     box.addEventListener('input', onChange);
     box.addEventListener('change', onChange);
+    box.addEventListener('focusout', () => { setTimeout(() => { if (!box.contains(document.activeElement)) { box._sig = ''; renderProps(); } }, 0); });
     box.addEventListener('click', (e) => {
       const b = e.target.closest('[data-pact]'); if (!b) return;
       const ref = selectedRef(); if (!ref) return;
@@ -1114,13 +1226,27 @@
       else if (act === 'fill') { it.x = 0; it.y = 0; it.w = 1; it.h = 1; }
       else if (act === 'fit') {
         if (src.kind === 'audio') return;
-        if (src.kind === 'text') { it.w = 0.9; it.x = 0.05; }
+        if (isTextLike(src)) { it.w = 0.9; it.x = 0.05; }
         else { const ar = (src.w && src.h) ? src.w / src.h : 16 / 9; let w = 1, h = w * sa / ar; if (h > 1) { h = 1; w = h * ar / sa; } it.w = w; it.h = h; it.x = (1 - w) / 2; it.y = (1 - h) / 2; }
       }
       saveLocal(); broadcast(); renderPreview(ref.id); renderProps(); box._sig = '';
       renderProps();
     });
   }
+
+  /* horloges : heure, date et décompte recalculés en continu dans les aperçus */
+  setInterval(() => {
+    if (!booted) return;
+    IDS.forEach((id) => {
+      if (!isEnabled(id)) return;
+      pvNodes[id].forEach((n) => {
+        const s = sources.get(n.srcId);
+        if (s && s.kind === 'clock') applyText(n.el, s);
+      });
+      const en = pvEdit[id];
+      if (en) { const s = sources.get(en._srcId); if (s && s.kind === 'clock') applyText(en, s); }
+    });
+  }, 250);
 
   /* ============================================================
      RENDU GLOBAL
@@ -1148,6 +1274,7 @@
     });
     IDS.forEach((id) => ro.observe($('prev-' + id)));
     $('txPreview').style.setProperty('--sh', '190px');
+    $('ckPreview').style.setProperty('--sh', '190px');
   }
 
   /* ============================================================
@@ -1163,6 +1290,7 @@
     const typing = t && (t.tagName === 'INPUT' || t.tagName === 'TEXTAREA' || t.tagName === 'SELECT');
     if (e.key === 'Escape') {
       if (!$('textDlg').classList.contains('hidden')) { closeTx(); return; }
+      if (!$('clockDlg').classList.contains('hidden')) { closeClock(); return; }
       if (!$('cfgDlg').classList.contains('hidden')) { $('cfgDlg').classList.add('hidden'); return; }
     }
     if (typing || e.ctrlKey || e.metaKey || e.altKey) return;
@@ -1191,7 +1319,7 @@
      ============================================================ */
   async function boot() {
     initPreviewLayers();
-    bindBank(); bindPanel('s1'); bindPanel('s2'); bindOutputButtons(); bindMixer(); bindTx(); bindCfg(); bindProps(); observeStages();
+    bindBank(); bindPanel('s1'); bindPanel('s2'); bindOutputButtons(); bindMixer(); bindTx(); bindClock(); bindCfg(); bindProps(); observeStages();
 
     await loadLocal();
 

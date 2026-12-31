@@ -37,6 +37,7 @@
           <label class="btn">＋ Image / GIF<input type="file" id="fileImage" accept="image/*" multiple hidden></label>
           <label class="btn">＋ Musique<input type="file" id="fileAudio" accept="audio/*" multiple hidden></label>
           <button class="btn" id="btnText">＋ Texte</button>
+          <button class="btn" id="btnClock" title="Horloge : heure en temps réel, date ou compte à rebours vers une heure précise">＋ Horloge</button>
           <button class="btn" id="btnShare" title="Partager une fenêtre ou tout l'écran du PC">＋ Écran / fenêtre</button>
           <button class="btn" id="btnCam" title="Utiliser une caméra (webcam, caméra USB)">＋ Caméra</button>
         </div>
@@ -130,6 +131,38 @@
     <div class="modal-actions">
       <button class="btn ghost" id="txCancel">Annuler</button>
       <button class="btn primary" id="txAdd">Ajouter à la banque</button>
+    </div>
+  </div>
+</div>
+
+<!-- Dialogue horloge -->
+<div id="clockDlg" class="modal hidden">
+  <div class="modal-card">
+    <h2>Nouvelle horloge</h2>
+    <div class="txgrid">
+      <label>Affichage<select id="ckMode"><option value="time">Heure en temps réel</option><option value="date">Date</option><option value="countdown">Compte à rebours</option></select></label>
+      <label id="ckFmtRow">Format de date<select id="ckFmt"><option value="full">Complète · jeudi 31 décembre 2026</option><option value="long">Sans le jour · 31 décembre 2026</option><option value="short">Numérique · 31/12/2026</option></select></label>
+      <label class="chk" id="ckSecRow"><input type="checkbox" id="ckSec" checked> Afficher les secondes</label>
+      <label class="chk" id="ckH12Row"><input type="checkbox" id="ckH12"> Format 12 h (AM/PM)</label>
+      <label id="ckTargetRow">Échéance (date et heure)<input type="datetime-local" id="ckTarget"></label>
+      <label id="ckLabelRow">Texte avant (facultatif)<input type="text" id="ckLabel" maxlength="40" placeholder="Ex. Nouvelle année dans"></label>
+      <label id="ckDoneRow">Texte à l’échéance<input type="text" id="ckDone" maxlength="40" placeholder="Ex. Bonne année !"></label>
+    </div>
+    <p class="cfg-note">L’heure, la date ou le compte à rebours se met à jour chaque seconde. Le compte à rebours va jusqu’à l’échéance choisie (par défaut ce soir minuit) ; après l’échéance, le texte prévu s’affiche (ou 00:00:00 s’il est vide).</p>
+    <div class="txgrid">
+      <label>Police<select id="ckFont"></select></label>
+      <label>Taille <output id="ckSizeOut">8 %</output><input type="range" id="ckSize" min="2" max="30" value="8"></label>
+      <label>Couleur<input type="color" id="ckColor" value="#ffffff"></label>
+      <label class="chk"><input type="checkbox" id="ckBold" checked> Gras</label>
+      <label class="chk"><input type="checkbox" id="ckItalic"> Italique</label>
+      <label>Alignement<select id="ckAlign"><option value="center">Centré</option><option value="left">Gauche</option><option value="right">Droite</option></select></label>
+      <label class="chk"><input type="checkbox" id="ckBgOn"> Fond</label>
+      <label>Couleur du fond<input type="color" id="ckBg" value="#000000"></label>
+    </div>
+    <div class="txpreview"><div class="txpreview-stage" id="ckPreview"></div></div>
+    <div class="modal-actions">
+      <button class="btn ghost" id="ckCancel">Annuler</button>
+      <button class="btn primary" id="ckAdd">Ajouter à la banque</button>
     </div>
   </div>
 </div>

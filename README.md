@@ -1,6 +1,6 @@
 # Régie Projection
 
-Web app autonome de régie de projection : une page de contrôle (la régie) + jusqu'à 2 fenêtres de sortie plein écran, des médias (vidéo, image, GIF, texte), un bus « préparation puis diffusion » et un mélangeur audio.
+Web app autonome de régie de projection : une page de contrôle (la régie) + jusqu'à 2 fenêtres de sortie plein écran, des médias (vidéo, image, GIF, texte, horloge), un bus « préparation puis diffusion » et un mélangeur audio.
 Tout tourne dans le navigateur (aucun serveur, aucune installation), hébergé sur GitHub Pages et installable comme outil web (PWA).
 
 ## 1. Mettre en ligne sur GitHub Pages
@@ -37,6 +37,7 @@ Les fenêtres de sortie doivent rester dans le **même profil Chrome** que la r�
 ### La banque de médias
 - **＋ Vidéo**, **＋ Image / GIF** : ajoute un ou plusieurs fichiers. Ils sont lus depuis la mémoire du navigateur (IndexedDB) : ils restent disponibles après un rechargement de la page, sur ce PC et ce profil uniquement.
 - **＋ Texte** : écrit un texte (police, taille en % de la hauteur d'écran, couleur, gras, italique, alignement, fond).
+- **＋ Horloge** : ajoute une **heure en temps réel** (24 h ou 12 h, avec ou sans secondes), une **date** (complète, sans le jour ou numérique) ou un **compte à rebours vers une date et heure précises** (par défaut le prochain minuit), avec un texte avant facultatif (« Nouvelle année dans ») et un texte à l'échéance (« Bonne année ! »). L'affichage se met à jour chaque seconde, y compris dans l'aperçu et l'écran régie. Le style et les réglages (affichage, échéance, textes, secondes, format) se modifient dans le panneau **Propriétés**. Comme tout le reste, l'horloge reste en préparation jusqu'à **Entrée**.
 - Chaque élément de la banque a deux boutons : **→ Écran 1** et **→ Écran 2** (on peut aussi glisser-déposer un élément sur le panneau d'un écran).
 - ✕ supprime le média de la banque et des écrans où il était placé.
 
@@ -89,7 +90,7 @@ Les vumètres s'animent quand la fenêtre de sortie correspondante est ouverte. 
 - index.html : la régie (page principale)
 - output.html : la fenêtre de sortie (une par écran)
 - style.css : thème sombre
-- common.js : fonctions partagées (styles de texte, cadrage)
+- common.js : fonctions partagées (styles de texte, cadrage, calcul de l'horloge / date / compte à rebours)
 - app.js : logique de la régie (banque, écrans, aperçus, mélangeur, clavier)
 - output.js : logique de la sortie (rendu en direct, couche préparation, audio)
 - sw.js : cache du service worker (PWA, hors-ligne)

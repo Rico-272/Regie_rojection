@@ -310,3 +310,9 @@ body.mvpage { background: #000; height: 100vh; width: 100vw; overflow: hidden; }
 .mvline.off { opacity: .55; }
 .mvfoot { font-size: 11px; color: var(--muted); text-align: center; margin-top: 4px; }
 .mvph { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; text-align: center; padding: 16px; font-size: 13px; color: #5a6178; }
+
+
+/* ================= v4 : horloge, date, compte à rebours ================= */
+.modal-card input[type=datetime-local] { background: #0d1018; border: 1px solid var(--line); border-radius: 8px; color: var(--txt); padding: 6px 8px; font-size: 13px; width: 100%; color-scheme: dark; }
+.prop-grid input[type=text], .prop-grid input[type=datetime-local] { width: 100%; min-width: 0; background: #0e111a; border: 1px solid #2a3145; color: #e7ecfb; border-radius: 8px; padding: 6px 8px; font-size: 13px; box-sizing: border-box; color-scheme: dark; }
+.prop-note { margin: 0; font-size: 11px; color: var(--muted); line-height: 1.35; }

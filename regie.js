@@ -66,7 +66,7 @@
   function buildNode(it, src, pending) {
     const el = document.createElement('div');
     el.className = 'mv-item' + (pending ? ' mv-edit' : '');
-    if (src.kind === 'text') { el.classList.add('txt'); applyText(el, src); return { el, srcId: src.id }; }
+    if (src.kind === 'text' || src.kind === 'clock') { el.classList.add('txt'); applyText(el, src); return { el, srcId: src.id }; }
     if (src.kind === 'video') {
       const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto';
       if (src.url) v.src = src.url;
@@ -106,7 +106,7 @@
       prevEl = n.el;
       applyGeometry(n.el, it, src);
       n.el.style.opacity = it.op == null ? 1 : it.op;
-      if (src.kind === 'text') applyText(n.el, src);
+      if (src.kind === 'text' || src.kind === 'clock') applyText(n.el, src);
       if (n.video) { if (it.paused) { try { n.video.pause(); } catch (e) {} } else if (n.video.paused) { const pr = n.video.play(); if (pr && pr.catch) pr.catch(() => {}); } }
     });
     [...cell.nodes.keys()].forEach((k) => { if (!keep.has(k)) { cell.nodes.get(k).el.remove(); cell.nodes.delete(k); } });
@@ -114,7 +114,7 @@
     /* préparation (pointillés) */
     const p = view.pending !== false ? scr.pending : null;
     const psrc = p ? sources.get(p.srcId) : null;
-    if (!p || !psrc) { if (cell.pnode) { cell.pnode.remove(); cell.pnode = null; cell.puid = null; } return; }
+    if (!p || !psrc) { if (cell.pnode) { cell.pnode.remove(); cell.pnode = null; cell.puid = null; cell.psrc = null; } return; }
     if (psrc.kind === 'video' && !psrc.url) { loadUrl(psrc.id); return; }
     if (cell.puid !== p.uid) {
       if (cell.pnode) cell.pnode.remove();
@@ -122,10 +122,11 @@
       cell.prep.appendChild(cell.pnode);
       cell.puid = p.uid;
     }
+    cell.psrc = psrc;
     if (cell.pnode) cell.pnode.style.opacity = p.op == null ? 1 : p.op;
     if (psrc.kind !== 'audio' && psrc.kind !== 'share' && psrc.kind !== 'camera') {
       applyGeometry(cell.pnode, p, psrc);
-      if (psrc.kind === 'text') applyText(cell.pnode, psrc);
+      if (psrc.kind === 'text' || psrc.kind === 'clock') applyText(cell.pnode, psrc);
       const v = cell.pnode.querySelector('video');
       if (v) { if (p.paused) { try { v.pause(); } catch (e) {} } else { const pr = v.play(); if (pr && pr.catch) pr.catch(() => {}); } }
     }
@@ -206,7 +207,7 @@
     } else if (inp) {
       src = sources.get(inp) || null;
       if (src) {
-        if (src.kind === 'text') item = { uid: 'in|' + src.id, srcId: src.id, x: 0.05, y: 0.1, w: 0.9, h: 0.8, on: true, paused: false, loop: true, op: 1 };
+        if (src.kind === 'text' || src.kind === 'clock') item = { uid: 'in|' + src.id, srcId: src.id, x: 0.05, y: 0.1, w: 0.9, h: 0.8, on: true, paused: false, loop: true, op: 1 };
         else item = { uid: 'in|' + src.id, srcId: src.id, x: 0, y: 0, w: 1, h: 1, on: true, paused: false, loop: true, op: 1 };
         stTxt = 'BANQUE'; stCls = 'live';
       }
@@ -221,7 +222,7 @@
     if (!cell.node) {
       const el = document.createElement('div'); el.className = 'mv-item';
       const node = { el, srcId: src.id };
-      if (src.kind === 'text') { el.classList.add('txt'); applyText(el, src); }
+      if (src.kind === 'text' || src.kind === 'clock') { el.classList.add('txt'); applyText(el, src); }
       else if (src.kind === 'video') {
         if (src.url) { const v = document.createElement('video'); v.muted = true; v.playsInline = true; v.preload = 'auto'; v.loop = true; v.src = src.url; el.appendChild(v); node.video = v; }
         else { el.classList.add('mvchip'); el.textContent = '🎬 ' + src.name; }
@@ -265,7 +266,7 @@
     metas = m.sources || [];
     metas.forEach((mt) => {
       if (!sources.has(mt.id)) sources.set(mt.id, Object.assign({}, mt, { url: null }));
-      else Object.assign(sources.get(mt.id), { kind: mt.kind, name: mt.name, text: mt.text, style: mt.style, w: mt.w, h: mt.h });
+      else Object.assign(sources.get(mt.id), { kind: mt.kind, name: mt.name, text: mt.text, style: mt.style, w: mt.w, h: mt.h, clock: mt.clock });
     });
     const ids = new Set(metas.map((x) => x.id));
     [...sources.keys()].forEach((k) => { if (!ids.has(k)) { const s = sources.get(k); if (s.url) URL.revokeObjectURL(s.url); sources.delete(k); } });
@@ -278,6 +279,18 @@
   setTimeout(() => { if (!stateMsg) hello(); }, 1200);
   setTimeout(() => { if (!stateMsg) hello(); }, 2500);
   setInterval(() => { if (!stateMsg) hello(); }, 5000);
+
+  /* horloges des cases : texte recalculé en continu */
+  setInterval(() => {
+    if (!stateMsg) return;
+    ['s1', 's2'].forEach((id) => {
+      const c = cells[id]; if (!c) return;
+      c.nodes.forEach((n) => { const s = sources.get(n.srcId); if (s && s.kind === 'clock') applyText(n.el, s); });
+      if (c.pnode && c.psrc && c.psrc.kind === 'clock') applyText(c.pnode, c.psrc);
+    });
+    const ci = cells.input;
+    if (ci && ci.node) { const s = sources.get(ci.node.srcId); if (s && s.kind === 'clock') applyText(ci.node.el, s); }
+  }, 250);
 
   window.addEventListener('resize', scheduleRender);
 })();

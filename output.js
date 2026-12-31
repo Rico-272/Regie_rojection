@@ -89,7 +89,7 @@
   function build(it, src) {
     const el = document.createElement('div');
     el.className = 'live-item';
-    if (src.kind === 'text') { el.classList.add('txt'); applyText(el, src); return { el, srcId: src.id }; }
+    if (src.kind === 'text' || src.kind === 'clock') { el.classList.add('txt'); applyText(el, src); return { el, srcId: src.id, clock: src.kind === 'clock' }; }
     if (src.kind === 'video') {
       const v = document.createElement('video'); v.playsInline = true; v.preload = 'auto'; v.src = src.url; v.muted = true;
       el.appendChild(v); return { el, media: v, video: v, srcId: src.id };
@@ -147,7 +147,7 @@
       prevEl = n.el;
       applyGeometry(n.el, it, src);
       n.el.style.opacity = it.op == null ? 1 : it.op;
-      if (src.kind === 'text') applyText(n.el, src);
+      if (src.kind === 'text' || src.kind === 'clock') applyText(n.el, src);
       if (n.share && n.video && n.video.srcObject === null && shares.get(src.id)) { n.video.srcObject = shares.get(src.id).stream; playSafe(n.video); }
       if (n.video && !n.share) { if (it.paused) { try { n.video.pause(); } catch (e) {} } else if (n.video.paused && !n.video.ended) playSafe(n.video); }
       if (n.audio) { if (it.paused) { try { n.audio.pause(); } catch (e) {} } else if (n.audio.paused && !n.audio.ended) playSafe(n.audio); }
@@ -189,6 +189,15 @@
     else sh.cands.push(m.cand);
   }
 
+  /* horloges : le texte (heure, date, décompte) est recalculé en continu, sans bordure ni texte ajouté */
+  setInterval(() => {
+    nodes.forEach((n) => {
+      if (!n.clock) return;
+      const s = sources.get(n.srcId);
+      if (s) applyText(n.el, s);
+    });
+  }, 250);
+
   let rafPending = false;
   function scheduleRender() { if (rafPending) return; rafPending = true; requestAnimationFrame(() => { rafPending = false; render(); }); }
 
@@ -226,7 +235,7 @@
       metas = m.sources || [];
       metas.forEach((mt) => {
         if (!sources.has(mt.id)) sources.set(mt.id, Object.assign({}, mt, { url: null }));
-        else Object.assign(sources.get(mt.id), { kind: mt.kind, name: mt.name, text: mt.text, style: mt.style });
+        else Object.assign(sources.get(mt.id), { kind: mt.kind, name: mt.name, text: mt.text, style: mt.style, clock: mt.clock });
       });
       const metaIds = new Set(metas.map((x) => x.id));
       [...sources.keys()].forEach((k) => { if (!metaIds.has(k)) { const s = sources.get(k); if (s.url) URL.revokeObjectURL(s.url); sources.delete(k); } });

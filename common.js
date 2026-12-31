@@ -16,10 +16,61 @@
 
   const FONTS = ['Arial', 'Verdana', 'Tahoma', 'Trebuchet MS', 'Georgia', 'Times New Roman', 'Courier New', 'Impact', 'Comic Sans MS'];
 
-  /* Applique le style d'un texte (source de type text) sur un élément */
+  /* ============ Horloge : heure en temps réel, date, compte à rebours ============ */
+  function pad2(n) { return (n < 10 ? '0' : '') + n; }
+  const JOURS = ['dimanche', 'lundi', 'mardi', 'mercredi', 'jeudi', 'vendredi', 'samedi'];
+  const MOIS = ['janvier', 'février', 'mars', 'avril', 'mai', 'juin', 'juillet', 'août', 'septembre', 'octobre', 'novembre', 'décembre'];
+  function cap(s) { return s ? s.charAt(0).toUpperCase() + s.slice(1) : s; }
+
+  function dateText(d, fmt) {
+    const m = MOIS[d.getMonth()], y = d.getFullYear();
+    if (fmt === 'short') return pad2(d.getDate()) + '/' + pad2(d.getMonth() + 1) + '/' + y;
+    if (fmt === 'long') return d.getDate() + ' ' + m + ' ' + y;
+    return cap(JOURS[d.getDay()]) + ' ' + d.getDate() + ' ' + m + ' ' + y;
+  }
+
+  function timeText(d, c) {
+    let h = d.getHours();
+    const m = pad2(d.getMinutes()), s = pad2(d.getSeconds());
+    const sec = c && c.sec !== false;
+    if (c && c.h12) {
+      const suf = h >= 12 ? ' PM' : ' AM';
+      h = h % 12; if (h === 0) h = 12;
+      return h + ':' + m + (sec ? ':' + s : '') + suf;
+    }
+    return pad2(h) + ':' + m + (sec ? ':' + s : '');
+  }
+
+  function countdownText(d, c) {
+    const t = new Date(c.target).getTime();
+    if (isNaN(t)) return '--:--:--';
+    const diff = t - d.getTime();
+    if (diff <= 0) return String(c.done == null ? '' : c.done).trim() || '00:00:00';
+    let sec = Math.ceil(diff / 1000);
+    const days = Math.floor(sec / 86400); sec -= days * 86400;
+    const hh = Math.floor(sec / 3600); sec -= hh * 3600;
+    const mm = Math.floor(sec / 60); sec -= mm * 60;
+    const val = (days > 0 ? days + ' j ' : '') + pad2(hh) + ':' + pad2(mm) + ':' + pad2(sec);
+    const lab = String(c.label == null ? '' : c.label).trim();
+    return lab ? lab + ' ' + val : val;
+  }
+
+  /* Texte affiché à l'instant 'now' par une source de type clock */
+  function clockText(src, now) {
+    const c = (src && src.clock) || {};
+    const d = (now instanceof Date) ? now : new Date();
+    if (c.mode === 'date') return dateText(d, c.dateFmt || 'full');
+    if (c.mode === 'countdown') return countdownText(d, c);
+    return timeText(d, c);
+  }
+
+  function isTextLike(src) { return !!src && (src.kind === 'text' || src.kind === 'clock'); }
+
+  /* Applique le style d'un texte (source de type text ou clock) sur un élément */
   function applyText(el, src) {
     const st = src.style || {};
-    el.textContent = src.text || '';
+    const text = src.kind === 'clock' ? clockText(src) : (src.text || '');
+    if (el.textContent !== text) el.textContent = text;
     el.style.fontFamily = '"' + (st.family || 'Arial') + '", sans-serif';
     el.style.fontWeight = st.bold ? '800' : '400';
     el.style.fontStyle = st.italic ? 'italic' : 'normal';
@@ -47,7 +98,7 @@
     el.style.left = (inst.x * 100) + '%';
     el.style.top = (inst.y * 100) + '%';
     el.style.width = (inst.w * 100) + '%';
-    if (src && src.kind === 'text') {
+    if (isTextLike(src)) {
       el.style.height = 'auto';
     } else {
       el.style.height = (inst.h * 100) + '%';
@@ -66,5 +117,5 @@
     return w / h;
   }
 
-  window.Common = { CH, uid, esc, FONTS, applyText, applyGeometry, clamp, arOf };
+  window.Common = { CH, uid, esc, FONTS, applyText, applyGeometry, clamp, arOf, clockText, isTextLike, pad2, cap };
 })();
