@@ -1,6 +1,6 @@
 /* Service worker — garde l'app en cache pour l'installer comme outil web et y accéder hors-ligne.
    Après une mise à jour des fichiers, change la version ci-dessous (v1 -> v2) pour rafraîchir le cache. */
-const CACHE = 'regie-projection-v5';
+const CACHE = 'regie-projection-v6';
 const ASSETS = [
   './', './index.html', './output.html', './regie.html', './style.css', './common.js', './app.js', './output.js', './regie.js',
   './manifest.webmanifest', './icon-192.png', './icon-512.png', './favicon-32.png'
